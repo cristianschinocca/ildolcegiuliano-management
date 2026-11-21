@@ -1,0 +1,7 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.playwright-mcp/
+.env
+.env.*
+!.env.example
