@@ -1,36 +1,103 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ArrowLeft, ArrowRight, ExternalLink, Eye, EyeOff, KeyRound, LockKeyhole, Mail, MapPin, MapPinned, MessageCircle, UserRound, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ChevronRight, ExternalLink, Eye, EyeOff, KeyRound, LockKeyhole, Mail, MapPin, MapPinned, MessageCircle, UserRound, X } from 'lucide-react'
 import { Dialog } from 'radix-ui'
 import { LazyMotion, MotionConfig, domAnimation, useReducedMotion } from 'motion/react'
 import * as m from 'motion/react-m'
-import { categories } from './menu'
+import { formatPrice, menuApi } from './lib/menu-api'
+import type { MenuCategory, MenuProduct } from './lib/menu-api'
 import { Button } from './components/ui/button'
+import { authClient } from './lib/auth-client'
 import localIlustrativo from './assets/local-ilustrativo.webp'
+import logoMenu from './assets/logo-menu.webp'
 import './style.css'
+import './menu.css'
 
 function Brand() {
   return <a href="/" className="brand" aria-label="Il Dolce Giuliano, ir al inicio"><span>IL DOLCE</span><strong>GIULIANO</strong></a>
 }
+function MenuBrand() {
+  return <a href="/" className="menu-brand" aria-label="Il Dolce Giuliano, ir al inicio"><img src={logoMenu} alt="" width="2160" height="725"/></a>
+}
 function Header() {
-  return <header className="site-header"><div className="header-inner"><Brand/><a className="staff-link" href="#contacto"><MapPin size={17} aria-hidden="true"/> Cómo llegar</a></div></header>
+  return <header className="site-header"><div className="header-inner"><MenuBrand/><a className="staff-link" href="#contacto"><MapPin size={17} aria-hidden="true"/> Cómo llegar</a></div></header>
 }
 function MenuPage() {
   const reducedMotion = useReducedMotion()
-  const [selectedId, setSelectedId] = useState(() => categories.find(category => `#${category.id}` === location.hash)?.id ?? categories[0].id)
-  const selectedCategory = categories.find(category => category.id === selectedId)!
+  const [categories, setCategories] = useState<MenuCategory[]>([])
+  const [products, setProducts] = useState<MenuProduct[]>([])
+  const [loadedCategoryId, setLoadedCategoryId] = useState('')
+  const [selectedId, setSelectedId] = useState('')
+  const [categoryStatus, setCategoryStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [productStatus, setProductStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [categoriesRetry, setCategoriesRetry] = useState(0)
+  const [productsRetry, setProductsRetry] = useState(0)
+  const selectedCategory = categories.find(category => category.id === selectedId)
 
-  return <><Header/><main><section className="menu-section" id="carta"><m.div className="menu-heading" initial={reducedMotion ? false : { opacity: 0.82, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}><div className="menu-heading-copy"><h1>¿Qué vas a disfrutar hoy?</h1><p>Helados, café, cócteles y algo rico para acompañar.</p></div><figure className="menu-heading-photo"><img src={localIlustrativo} alt="" width="1200" height="600" fetchPriority="high"/></figure></m.div><div className="category-nav" role="group" aria-label="Categorías de la carta">{categories.map(category => <m.button type="button" aria-pressed={category.id === selectedId} onClick={() => setSelectedId(category.id)} key={category.id} whileHover={reducedMotion ? undefined : { scale: 1.04 }} whileTap={reducedMotion ? undefined : { scale: 0.95 }} transition={{ type: "spring", stiffness: 450, damping: 28 }}>{category.name}</m.button>)}</div><div className="menu-content" aria-live="polite"><m.section className="category" key={selectedCategory.id} initial={reducedMotion ? false : { opacity: 0.7, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}><div className="category-title"><h2>{selectedCategory.name}</h2></div>{selectedCategory.items.length ? <div className="items-grid">{selectedCategory.items.map((item, index) => <m.article className="menu-item" key={item.name} initial={reducedMotion ? false : { opacity: 0.7, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.38, delay: reducedMotion ? 0 : Math.min(index * 0.04, 0.12), ease: [0.16, 1, 0.3, 1] }}>{item.image && <Dialog.Root><Dialog.Trigger asChild><button className="item-photo" type="button" aria-label={`Ampliar foto de ${item.name}`}><img className="item-image" src={item.image} alt="" loading="lazy" width="110" height="110" onError={event => { event.currentTarget.parentElement!.hidden = true }}/></button></Dialog.Trigger><Dialog.Portal><Dialog.Overlay className="photo-overlay"/><Dialog.Content className="photo-dialog"><div className="photo-dialog-header"><Dialog.Title className="photo-dialog-title">{item.name}</Dialog.Title><Dialog.Close className="photo-close" aria-label="Cerrar foto"><X size={20} aria-hidden="true"/></Dialog.Close></div><div className="photo-image-stage"><img className="photo-full" src={item.image} alt={`Foto de ${item.name}`}/></div><div className="photo-dialog-details"><Dialog.Description className="photo-description">{item.description}</Dialog.Description><span className="photo-price">{item.price}</span></div></Dialog.Content></Dialog.Portal></Dialog.Root>}<div className="item-copy"><h3>{item.name}</h3><p>{item.description}</p>{item.note && <span className="item-note">{item.note}</span>}<span className="price">{item.price}</span></div></m.article>)}</div> : <p>Pronto encontrarás opciones en esta sección.</p>}</m.section></div><div className="menu-divider" aria-hidden="true"><span/></div><section className="contact" id="contacto" aria-labelledby="contact-heading"><div className="contact-info"><h2 id="contact-heading"><MapPinned size={24} aria-hidden="true"/> Encontranos</h2><p>Te esperamos en Il Dolce Giuliano.</p><div className="contact-details"><div className="contact-detail"><MapPin size={20} aria-hidden="true"/><div><span>Dirección</span><p>Tuyutí 1393, Tapiales, Buenos Aires</p><a href="https://www.google.com/maps/search/?api=1&amp;query=Il%20Dolce%20Giuliano%20Tuyut%C3%AD%201393%2C%20B1770AWI%20Tapiales%2C%20Provincia%20de%20Buenos%20Aires%2C%20Argentina" target="_blank" rel="noopener noreferrer">Cómo llegar <ExternalLink size={15} aria-hidden="true"/></a></div></div><div className="contact-detail"><MessageCircle size={20} aria-hidden="true"/><div><span>WhatsApp</span><a className="contact-phone" href="https://wa.me/5491168145011" target="_blank" rel="noopener noreferrer">11 6814-5011</a></div></div></div></div><iframe className="contact-map" title="Ubicación de Il Dolce Giuliano en Tuyutí 1393, Tapiales" src="https://maps.google.com/maps?q=Il%20Dolce%20Giuliano%2C%20Tuyut%C3%AD%201393%2C%20Tapiales%2C%20Buenos%20Aires%2C%20Argentina&amp;output=embed" loading="lazy" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen /></section></section></main><footer><Brand/><p>Una pausa para disfrutar.</p><a href="/login"><UserRound size={17} aria-hidden="true"/> Acceso para el personal</a></footer></>
+  useEffect(() => {
+    const controller = new AbortController()
+    setCategoryStatus('loading')
+    menuApi.categories(controller.signal).then(result => {
+      setCategories(result)
+      setSelectedId(current => result.some(category => category.id === current) ? current : result.find(category => `#${category.id}` === location.hash)?.id ?? result[0]?.id ?? '')
+      setCategoryStatus('ready')
+    }).catch(() => { if (!controller.signal.aborted) setCategoryStatus('error') })
+    return () => controller.abort()
+  }, [categoriesRetry])
+
+  useEffect(() => {
+    if (!selectedId) return
+    const controller = new AbortController()
+    setProducts([])
+    setProductStatus('loading')
+    menuApi.products(selectedId, controller.signal).then(result => { setProducts(result); setLoadedCategoryId(selectedId); setProductStatus('ready') }).catch(() => { if (!controller.signal.aborted) { setLoadedCategoryId(selectedId); setProductStatus('error') } })
+    return () => controller.abort()
+  }, [selectedId, productsRetry])
+  const categoryNav = useRef<HTMLDivElement>(null)
+  const [hasMoreCategories, setHasMoreCategories] = useState(false)
+
+  function updateCategoryHint() {
+    const nav = categoryNav.current
+    if (nav) setHasMoreCategories(nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 1)
+  }
+
+  useEffect(() => {
+    const nav = categoryNav.current
+    if (!nav) return
+    const observer = new ResizeObserver(updateCategoryHint)
+    observer.observe(nav)
+    Array.from(nav.children).forEach(child => observer.observe(child))
+    updateCategoryHint()
+    return () => observer.disconnect()
+  }, [categories])
+
+  return <><Header/><main><section className="menu-section" id="carta"><m.div className="menu-heading" initial={reducedMotion ? false : { opacity: 0.82, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}><div className="menu-heading-copy"><h1>¿Qué vas a disfrutar hoy?</h1><p>Helados, café, cócteles y algo rico para acompañar.</p></div><figure className="menu-heading-photo"><img src={localIlustrativo} alt="" width="1200" height="600" fetchPriority="high"/></figure></m.div>{categoryStatus === 'loading' && <p className="menu-feedback" role="status">Cargando la carta…</p>}{categoryStatus === 'error' && <div className="menu-feedback" role="alert">No se pudo cargar la carta. <button type="button" onClick={() => setCategoriesRetry(value => value + 1)}>Reintentar</button></div>}{categoryStatus === 'ready' && categories.length === 0 && <p className="menu-feedback">La carta todavía no tiene categorías.</p>}{selectedCategory && <><div className="category-scroll-wrap"><div className="category-nav" ref={categoryNav} onScroll={updateCategoryHint} role="group" aria-label="Categorías de la carta">{categories.map(category => <Button key={category.id} asChild variant="ghost"><m.button type="button" aria-pressed={category.id === selectedId} onClick={() => setSelectedId(category.id)} whileHover={reducedMotion ? undefined : { scale: 1.04 }} whileTap={reducedMotion ? undefined : { scale: 0.95 }} transition={{ type: "spring", stiffness: 450, damping: 28 }}>{category.name}{category.favorite && <span className="category-featured">Destacada</span>}</m.button></Button>)}</div>{hasMoreCategories && <span className="category-scroll-hint"><button type="button" aria-label="Ver más categorías" onClick={() => categoryNav.current?.scrollBy({ left: categoryNav.current.clientWidth * 0.75, behavior: reducedMotion ? 'auto' : 'smooth' })}><ChevronRight size={16} aria-hidden="true"/></button></span>}</div><div className="menu-content" aria-live="polite"><m.section className="category" key={selectedCategory.id} initial={reducedMotion ? false : { opacity: 0.7, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}><div className="category-title"><h2>{selectedCategory.name}</h2></div>{productStatus === 'loading' || loadedCategoryId !== selectedId ? <p className="menu-feedback" role="status">Cargando productos…</p> : productStatus === 'error' ? <div className="menu-feedback" role="alert">No se pudieron cargar los productos. <button type="button" onClick={() => setProductsRetry(value => value + 1)}>Reintentar</button></div> : products.length ? <div className="items-grid">{products.map((item, index) => <m.article className="menu-item" key={item.id} initial={reducedMotion ? false : { opacity: 0.7, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.38, delay: reducedMotion ? 0 : Math.min(index * 0.04, 0.12), ease: [0.16, 1, 0.3, 1] }}>{item.image && <Dialog.Root><Dialog.Trigger asChild><button className="item-photo" type="button" aria-label={`Ampliar foto de ${item.name}`}><img className="item-image" src={item.image} alt="" loading="lazy" width="110" height="110" onError={event => { event.currentTarget.parentElement!.hidden = true }}/></button></Dialog.Trigger><Dialog.Portal><Dialog.Overlay className="photo-overlay"/><Dialog.Content className="photo-dialog"><div className="photo-dialog-header"><Dialog.Title className="photo-dialog-title">{item.name}</Dialog.Title><Dialog.Close asChild><Button variant="ghost" size="icon" className="photo-close" aria-label="Cerrar foto"><X size={20} aria-hidden="true"/></Button></Dialog.Close></div><div className="photo-image-stage"><img className="photo-full" src={item.image} alt={`Foto de ${item.name}`}/></div><div className="photo-dialog-details"><Dialog.Description className="photo-description">{item.description}</Dialog.Description><span className="photo-price">{formatPrice(item.priceCents)}</span></div></Dialog.Content></Dialog.Portal></Dialog.Root>}<div className="item-copy"><h3>{item.name}</h3><p>{item.description}</p>{(item.favorite || item.note) && <span className="item-note">{item.favorite ? 'Destacado' : item.note}</span>}<span className="price">{formatPrice(item.priceCents)}</span></div></m.article>)}</div> : <p>Pronto encontrarás opciones en esta sección.</p>}</m.section></div></>}<div className="menu-divider" aria-hidden="true"><span/></div><section className="contact" id="contacto" aria-labelledby="contact-heading"><div className="contact-info"><h2 id="contact-heading"><MapPinned size={24} aria-hidden="true"/> Encontranos</h2><p>Te esperamos en Il Dolce Giuliano.</p><div className="contact-details"><div className="contact-detail"><MapPin size={20} aria-hidden="true"/><div><span>Dirección</span><p>Tuyutí 1393, Tapiales, Buenos Aires</p><a href="https://www.google.com/maps/search/?api=1&amp;query=Il%20Dolce%20Giuliano%20Tuyut%C3%AD%201393%2C%20B1770AWI%20Tapiales%2C%20Provincia%20de%20Buenos%20Aires%2C%20Argentina" target="_blank" rel="noopener noreferrer">Cómo llegar <ExternalLink size={15} aria-hidden="true"/></a></div></div><div className="contact-detail"><MessageCircle size={20} aria-hidden="true"/><div><span>WhatsApp</span><a className="contact-phone" href="https://wa.me/5491168145011" target="_blank" rel="noopener noreferrer">11 6814-5011</a></div></div></div></div><iframe className="contact-map" title="Ubicación de Il Dolce Giuliano en Tuyutí 1393, Tapiales" src="https://maps.google.com/maps?q=Il%20Dolce%20Giuliano%2C%20Tuyut%C3%AD%201393%2C%20Tapiales%2C%20Buenos%20Aires%2C%20Argentina&amp;output=embed" loading="lazy" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen /></section></section></main><footer><MenuBrand/><p>Una pausa para disfrutar.</p><a href="/login"><UserRound size={17} aria-hidden="true"/> Acceso para el personal</a></footer></>
 }
 function LoginPage() {
   const reducedMotion = useReducedMotion()
   const [visible, setVisible] = useState(false)
   const [message, setMessage] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    setMessage('El acceso todavía no está disponible. Consultá con el administrador del establecimiento.')
+    if (isSubmitting) return
+    const form = new FormData(event.currentTarget)
+    setMessage('')
+    setIsSubmitting(true)
+    try {
+      const result = await authClient.signIn.email({ email: String(form.get('email')).trim(), password: String(form.get('password')) })
+      if (result.error) {
+        setMessage(result.error.code === 'SESSION_LIMIT_REACHED' ? 'Ya hay seis sesiones activas. Cerrá una sesión para ingresar.' : result.error.status === 429 ? 'Demasiados intentos. Esperá un momento y volvé a intentar.' : result.error.status >= 500 || !result.error.status ? 'No se pudo conectar. Intentá nuevamente.' : 'El correo o la contraseña son incorrectos.')
+        return
+      }
+      window.location.assign('/dashboard')
+    } catch {
+      setMessage('No se pudo conectar. Intentá nuevamente.')
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return <main className="login-page">
@@ -47,7 +114,7 @@ function LoginPage() {
             <label htmlFor="password"><KeyRound size={16} aria-hidden="true"/> Contraseña</label>
             <div className="password-field"><input id="password" name="password" type={visible ? 'text' : 'password'} autoComplete="current-password" placeholder="Ingresá tu contraseña" required/><button type="button" onClick={() => setVisible(!visible)} aria-label={visible ? 'Ocultar contraseña' : 'Mostrar contraseña'} aria-pressed={visible}>{visible ? <EyeOff size={19}/> : <Eye size={19}/>}</button></div>
             {message && <p className="form-message" role="alert">{message}</p>}
-            <Button className="submit-button" type="submit">Ingresar al sistema <ArrowRight size={17} aria-hidden="true"/></Button>
+            <Button className="submit-button" type="submit" disabled={isSubmitting}>{isSubmitting ? 'Ingresando…' : 'Ingresar al sistema'} <ArrowRight size={17} aria-hidden="true"/></Button>
           </form>
           <p className="login-help">¿Necesitás ayuda para ingresar?<br/><span>Contactá al administrador del establecimiento.</span></p>
         </div>
@@ -57,6 +124,19 @@ function LoginPage() {
   </main>
 }
 
-const Dashboard = import.meta.env.DEV ? lazy(() => import('./Dashboard')) : null
+const Dashboard = lazy(() => import('./Dashboard'))
 
-createRoot(document.getElementById('root')!).render(<LazyMotion features={domAnimation} strict><MotionConfig reducedMotion="user">{location.pathname === '/dashboard' && Dashboard ? <Suspense fallback={<p>Cargando vista previa…</p>}><Dashboard/></Suspense> : location.pathname === '/login' ? <LoginPage/> : <MenuPage/>}</MotionConfig></LazyMotion>)
+function ProtectedDashboard() {
+  const { data: session, isPending, error, refetch } = authClient.useSession()
+
+  useEffect(() => {
+    if (!isPending && !error && !session) window.location.replace('/login')
+  }, [isPending, error, session])
+
+  if (isPending) return <main className="session-state" role="status">Comprobando sesión…</main>
+  if (error) return <main className="session-state"><p>No se pudo comprobar la sesión.</p><button type="button" onClick={() => refetch()}>Reintentar</button></main>
+  if (!session) return <main className="session-state" role="status">Redirigiendo al inicio de sesión…</main>
+  return <Suspense fallback={<main className="session-state" role="status">Cargando el panel…</main>}><Dashboard user={session.user}/></Suspense>
+}
+
+createRoot(document.getElementById('root')!).render(<LazyMotion features={domAnimation} strict><MotionConfig reducedMotion="user">{location.pathname === '/dashboard' ? <ProtectedDashboard/> : location.pathname === '/login' ? <LoginPage/> : <MenuPage/>}</MotionConfig></LazyMotion>)

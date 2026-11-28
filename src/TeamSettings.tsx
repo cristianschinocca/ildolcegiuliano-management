@@ -1,0 +1,55 @@
+import { useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
+import { Plus, Trash2, X } from 'lucide-react'
+import { Dialog } from 'radix-ui'
+import { teamApi } from './lib/team-api'
+import type { TeamMember, TeamRole } from './lib/team-api'
+
+export default function TeamSettings({ userId }: { userId: string }) {
+  const [members, setMembers] = useState<TeamMember[]>([])
+  const [loading, setLoading] = useState(true)
+  const [loaded, setLoaded] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [open, setOpen] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [retry, setRetry] = useState(0)
+  const [name, setName] = useState('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [role, setRole] = useState<TeamRole>('employee')
+  useEffect(() => {
+    const controller = new AbortController()
+    setLoading(true); setLoaded(false); setError('')
+    teamApi.list(controller.signal).then(result => { setMembers(result); setLoaded(true) }).catch(err => { if (!controller.signal.aborted) setError(err instanceof Error ? err.message : 'No se pudo cargar el equipo.') }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
+    return () => controller.abort()
+  }, [retry])
+  function close() { setOpen(false); setName(''); setEmail(''); setPassword(''); setRole('employee'); setError('') }
+  async function create(event: FormEvent) {
+    event.preventDefault()
+    if (busy) return
+    if (!name.trim()) { setError('Ingresá un nombre válido.'); return }
+    setBusy(true); setError(''); setNotice('')
+    try { const member = await teamApi.create({ name: name.trim(), email: email.trim(), password, role }); setMembers(current => [...current, member]); close(); setNotice('Integrante agregado.') }
+    catch (err) { setError(err instanceof Error ? err.message : 'No se pudo agregar al integrante.') }
+    finally { setBusy(false) }
+  }
+  async function update(member: TeamMember, nextRole: TeamRole) {
+    if (busy || nextRole === member.role) return
+    setBusy(true); setError(''); setNotice('')
+    try { const updated = await teamApi.update(member.id, nextRole); setMembers(current => current.map(item => item.id === updated.id ? updated : item)); setNotice('Rol actualizado.') }
+    catch (err) { setError(err instanceof Error ? err.message : 'No se pudo cambiar el rol.') }
+    finally { setBusy(false) }
+  }
+  async function remove(member: TeamMember) {
+    if (busy || !window.confirm(`¿Eliminar el acceso de ${member.name}? Se cerrarán sus sesiones.`)) return
+    setBusy(true); setError(''); setNotice('')
+    try { await teamApi.remove(member.id); setMembers(current => current.filter(item => item.id !== member.id)); setNotice('Acceso eliminado.') }
+    catch (err) { setError(err instanceof Error ? err.message : 'No se pudo eliminar el acceso.') }
+    finally { setBusy(false) }
+  }
+  return <><div className="admin-page-heading"><div><h1>Equipo</h1><p>Administrá las cuentas que pueden ingresar al sistema.</p></div><button className="admin-primary" disabled={!loaded || busy || members.length >= 5} onClick={() => { setError(''); setNotice(''); setOpen(true) }}><Plus size={17}/> Agregar integrante</button></div>
+    {loading ? <p role="status">Cargando equipo…</p> : <>{loaded && <p className="team-count">{members.length} de 5 integrantes · La cuenta del dueño también cuenta en el límite.</p>}{!open && error && <div className="form-message" role="alert">{error} <button className="admin-secondary" onClick={() => setRetry(value => value + 1)}>Volver a cargar</button></div>}{notice && <p className="settings-message" role="status">{notice}</p>}<section className="settings-card" aria-label="Integrantes del equipo">{members.map(member => <div className="team-row" key={member.id}><div className="team-member"><strong>{member.name}{member.id === userId && ' (vos)'}</strong><span>{member.email}</span></div><label className="team-role"><span className="sr-only">Rol de {member.name}</span><select value={member.role} disabled={busy || member.id === userId} onChange={event => { void update(member, event.target.value as TeamRole) }}><option value="owner">Dueño</option><option value="employee">Empleado</option></select></label><button className="admin-icon" disabled={busy || member.id === userId} aria-label={`Eliminar acceso de ${member.name}`} onClick={() => { void remove(member) }}><Trash2 size={17}/></button></div>)}</section><p className="settings-explanation">Los empleados pueden administrar la carta y su cuenta. Solo los dueños pueden gestionar el equipo y los códigos QR.</p></>}
+    <Dialog.Root open={open} onOpenChange={value => { if (!busy && !value) close() }}><Dialog.Portal><Dialog.Overlay className="photo-overlay"/><Dialog.Content className="admin-dialog" aria-describedby={undefined}><div className="admin-dialog-heading"><Dialog.Title>Agregar integrante</Dialog.Title><Dialog.Close className="admin-icon" aria-label="Cerrar"><X size={20}/></Dialog.Close></div><form onSubmit={create}><label htmlFor="team-name">Nombre</label><input id="team-name" value={name} maxLength={100} required onChange={event => setName(event.target.value)}/><label htmlFor="team-email">Correo electrónico</label><input id="team-email" type="email" autoComplete="off" value={email} maxLength={254} required onChange={event => setEmail(event.target.value)}/><label htmlFor="team-password">Contraseña inicial</label><input id="team-password" type="password" autoComplete="new-password" minLength={8} maxLength={128} value={password} required onChange={event => setPassword(event.target.value)}/><label htmlFor="team-role">Rol</label><select id="team-role" value={role} onChange={event => setRole(event.target.value as TeamRole)}><option value="employee">Empleado</option><option value="owner">Dueño</option></select><p className="settings-explanation">Compartí las credenciales de forma privada. Cada integrante puede cambiar su contraseña después de ingresar.</p>{error && <p className="form-message" role="alert">{error}</p>}<div className="admin-dialog-actions"><Dialog.Close className="admin-secondary" type="button">Cancelar</Dialog.Close><button className="admin-primary" type="submit" disabled={busy}>{busy ? 'Guardando…' : 'Crear cuenta'}</button></div></form></Dialog.Content></Dialog.Portal></Dialog.Root>
+  </>
+}

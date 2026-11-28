@@ -5,3 +5,6 @@ dist/
 .env
 .env.*
 !.env.example
+dist-server/
+test-results/
+playwright-report/

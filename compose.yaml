@@ -1,0 +1,41 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ildolcegiuliano
+      POSTGRES_USER: ildolce
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Configura POSTGRES_PASSWORD en .env}
+    ports:
+      - '127.0.0.1:55432:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ildolce -d ildolcegiuliano']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  app:
+    build: .
+    restart: unless-stopped
+    init: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      HOST: 0.0.0.0
+      VITE_DEV_HOST: 0.0.0.0
+      DATABASE_HOST_OVERRIDE: postgres
+      DATABASE_PORT_OVERRIDE: '5432'
+    ports:
+      - '127.0.0.1:5173:5173'
+    volumes:
+      - ./src:/app/src
+      - ./server:/app/server
+      - ./scripts:/app/scripts
+      - ./index.html:/app/index.html
+      - ./vite.config.ts:/app/vite.config.ts
+    command: sh -c 'pnpm db:migrate && exec pnpm dev'
+volumes:
+  postgres_data:
