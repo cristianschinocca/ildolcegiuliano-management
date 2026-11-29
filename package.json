@@ -15,9 +15,10 @@
     "test:auth": "tsx --test tests/auth.test.ts",
     "test:auth:browser": "playwright test",
     "db:migrate": "tsx server/migrate.ts",
-    "db:seed-menu": "tsx scripts/seed-menu.ts",
     "test:menu": "tsx --test tests/menu.test.ts",
-    "test:sessions": "tsx --test tests/session-limit.test.ts"
+    "test:sessions": "tsx --test tests/session-limit.test.ts",
+    "test:cache": "tsx --test tests/menu-cache.test.ts",
+    "test:bunny": "tsx --test tests/bunny.test.ts"
   },
   "dependencies": {
     "better-auth": "^1.7.28",
@@ -33,6 +34,7 @@
     "radix-ui": "^1.8.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
+    "sharp": "^0.35.5",
     "tailwind-merge": "^3.7.1",
     "zod": "^4.6.7"
   },

@@ -76,6 +76,25 @@ export async function migrateMenu() {
       `)
       await client.query('INSERT INTO menu_schema_migrations (version) VALUES ($1)', [4])
     }
+    const appliedV5 = await client.query('SELECT 1 FROM menu_schema_migrations WHERE version = $1', [5])
+    if (!appliedV5.rowCount) {
+      await client.query('ALTER TABLE menu_photos ADD COLUMN thumbnail bytea')
+      await client.query('INSERT INTO menu_schema_migrations (version) VALUES ($1)', [5])
+    }
+    const appliedV6 = await client.query('SELECT 1 FROM menu_schema_migrations WHERE version = $1', [6])
+    if (!appliedV6.rowCount) {
+      await client.query(`ALTER TABLE menu_photos ALTER COLUMN data DROP NOT NULL;
+        ALTER TABLE menu_photos ADD COLUMN storage_key text;
+        ALTER TABLE menu_photos ADD CONSTRAINT menu_photos_storage_check CHECK (
+          (storage_key IS NULL AND data IS NOT NULL) OR (storage_key IS NOT NULL AND data IS NULL AND thumbnail IS NULL)
+        )`)
+      await client.query('INSERT INTO menu_schema_migrations (version) VALUES ($1)', [6])
+    }
+    const appliedV7 = await client.query('SELECT 1 FROM menu_schema_migrations WHERE version = $1', [7])
+    if (!appliedV7.rowCount) {
+      await client.query('CREATE TABLE photo_deletion_queue (storage_key text PRIMARY KEY, created_at timestamptz NOT NULL DEFAULT now())')
+      await client.query('INSERT INTO menu_schema_migrations (version) VALUES ($1)', [7])
+    }
     await client.query('COMMIT')
   } catch (error) {
     await client.query('ROLLBACK')

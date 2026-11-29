@@ -1,12 +1,14 @@
 import 'dotenv/config'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { randomUUID } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { createServer } from 'node:net'
+import { request as httpRequest } from 'node:http'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { Pool } from 'pg'
 import { chromium, expect } from '@playwright/test'
+import sharp from 'sharp'
 
 const originalUrl = process.env.DATABASE_URL
 if (!originalUrl || !['localhost', '127.0.0.1', '::1'].includes(new URL(originalUrl).hostname)) {
@@ -40,6 +42,7 @@ test('la carta persiste productos y solo admite cambios autenticados', { timeout
   const isolated = new URL(dbUrl)
   isolated.searchParams.set('options', `-c search_path=${schema}`)
   process.env.DATABASE_URL = isolated.toString()
+  for (const key of ['BUNNY_STORAGE_ZONE', 'BUNNY_STORAGE_PASSWORD', 'BUNNY_STORAGE_REGION', 'BUNNY_TEST_ENDPOINT']) delete process.env[key]
   const frontPort = await freePort()
   process.env.APP_ORIGIN = `http://localhost:${frontPort}`
   let vite: ChildProcess | undefined
@@ -71,6 +74,11 @@ test('la carta persiste productos y solo admite cambios autenticados', { timeout
     const origin = process.env.APP_ORIGIN
     const headers = { Origin: origin, 'Content-Type': 'application/json' }
     const req = (path: string, options: RequestInit = {}) => fetch(`${api}${path}`, options)
+    const conditionalStatus = (path: string, headers: Record<string, string>) => new Promise<number>((resolve, reject) => {
+      const request = httpRequest(`${api}${path}`, { headers }, response => { response.resume(); response.on('end', () => resolve(response.statusCode!)) })
+      request.on('error', reject)
+      request.end()
+    })
     const post = (path: string, body: object, cookie?: string, method = 'POST', requestOrigin = origin) => req(path, { method, headers: { ...headers, Origin: requestOrigin, ...(cookie ? { Cookie: cookie } : {}) }, body: JSON.stringify(body) })
     const unauthed = await post('/api/admin/menu/categories', { name: 'No autorizada' })
     assert.equal(unauthed.status, 401)
@@ -114,11 +122,17 @@ test('la carta persiste productos y solo admite cambios autenticados', { timeout
     assert.notEqual(encryptedQr.rows[0].encrypted_password, qrValues.password)
     assert.equal((await req('/api/admin/menu/photos', { method: 'POST', headers: { ...headers, 'Content-Type': 'image/png' }, body: 'invalid' })).status, 401)
     assert.equal((await req('/api/admin/menu/photos', { method: 'POST', headers: { ...headers, Cookie: cookie, 'Content-Type': 'image/png' }, body: 'invalid' })).status, 400)
+    assert.equal((await req('/api/admin/menu/photos', { method: 'POST', headers: { ...headers, Cookie: cookie, 'Content-Type': 'image/png' }, body: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]) })).status, 400)
     assert.equal((await post('/api/admin/menu/categories', { name: 'Origen inválido' }, cookie, 'POST', 'https://untrusted.example')).status, 403)
     assert.equal((await post('/api/admin/menu/categories', { name: '   ' }, cookie)).status, 400)
     const firstCategory = await post('/api/admin/menu/categories', { name: 'Cafetería de prueba' }, cookie)
     assert.equal(firstCategory.status, 201)
     const category = await firstCategory.json() as { id: string }
+    const emptyProducts = await req(`/api/menu/categories/${category.id}/products`)
+    assert.equal(emptyProducts.headers.get('cache-control'), 'public, no-cache')
+    const emptyTag = emptyProducts.headers.get('etag')!
+    assert.ok(emptyTag)
+    assert.equal(await conditionalStatus(`/api/menu/categories/${category.id}/products`, { 'If-None-Match': emptyTag }), 304)
     const secondCategory = await post('/api/admin/menu/categories', { name: 'Pastelería de prueba' }, cookie)
     assert.equal(secondCategory.status, 201)
     const second = await secondCategory.json() as { id: string }
@@ -127,11 +141,24 @@ test('la carta persiste productos y solo admite cambios autenticados', { timeout
     const created = await post('/api/admin/menu/products', { categoryId: category.id, name: 'Café de prueba', description: 'Descripción inicial', priceCents: 123456, image: 'https://example.test/coffee.png' }, cookie)
     assert.equal(created.status, 201)
     const product = await created.json() as { id: string }
+    const changedProducts = await req(`/api/menu/categories/${category.id}/products`, { headers: { 'If-None-Match': emptyTag } })
+    assert.equal(changedProducts.status, 200)
+    assert.equal(((await changedProducts.json()) as unknown[]).length, 1)
+    const adminResponse = await req('/api/admin/menu', { headers: { Cookie: cookie } })
+    assert.equal(adminResponse.headers.get('cache-control'), 'private, no-cache')
+    assert.equal(await conditionalStatus('/api/admin/menu', { Cookie: cookie, 'If-None-Match': adminResponse.headers.get('etag')! }), 304)
+    assert.equal((await req('/api/admin/menu', { headers: { 'If-None-Match': adminResponse.headers.get('etag')! } })).status, 401)
     const parallel = await Promise.all(Array.from({ length: 3 }, (_, index) => post('/api/admin/menu/products', { categoryId: category.id, name: `Producto ${index}`, description: '', priceCents: 100, image: null }, cookie)))
     assert.ok(parallel.every(response => response.status === 201))
     const products = await (await req(`/api/menu/categories/${category.id}/products`)).json() as Array<{ id: string; position: number }>
     assert.equal(products.length, 4)
     assert.equal(new Set(products.map(item => item.position)).size, 4)
+    const deleteRequest = (path: string, body?: object, session?: string, requestOrigin = origin) => req(path, { method: 'DELETE', headers: { ...headers, Origin: requestOrigin, ...(session ? { Cookie: session } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) })
+    assert.equal((await deleteRequest(`/api/admin/menu/products/${product.id}`)).status, 401)
+    assert.equal((await deleteRequest(`/api/admin/menu/products/${product.id}`, undefined, cookie, 'https://untrusted.example')).status, 403)
+    assert.equal((await deleteRequest(`/api/admin/menu/categories/${category.id}`, { expectedIds: products.slice(0, 3).map(item => item.id) }, cookie)).status, 409)
+    assert.equal((await deleteRequest(`/api/admin/menu/categories/${category.id}`, { expectedIds: [...products.slice(0, 3).map(item => item.id), randomUUID()] }, cookie)).status, 409)
+    assert.equal(((await (await req(`/api/menu/categories/${category.id}/products`)).json()) as unknown[]).length, 4)
     assert.equal((await post(`/api/admin/menu/products/${product.id}`, { favorite: true }, cookie, 'PATCH')).status, 200)
     assert.equal((await post(`/api/admin/menu/products/${product.id}/move`, { direction: 'down' }, cookie)).status, 204)
     const moved = await (await req(`/api/menu/categories/${category.id}/products`)).json() as Array<{ id: string; favorite: boolean }>
@@ -185,6 +212,11 @@ test('la carta persiste productos y solo admite cambios autenticados', { timeout
       await expect(page.getByText('Empleado de prueba', { exact: true })).toHaveCount(0)
       await page.getByRole('button', { name: 'Carta digital' }).click()
       await page.getByRole('button', { name: /Cafetería de prueba/ }).click()
+      await expect(page.getByRole('heading', { name: 'Café de prueba' })).toBeVisible()
+      await page.screenshot({ path: '/tmp/ildolce-dashboard-mobile.png', fullPage: true })
+      await page.setViewportSize({ width: 1440, height: 900 })
+      await page.screenshot({ path: '/tmp/ildolce-dashboard-desktop.png', fullPage: true })
+      await page.setViewportSize({ width: 390, height: 850 })
       const row = page.locator('.admin-row').filter({ has: page.getByRole('heading', { name: 'Café de prueba' }) })
       await row.getByRole('button', { name: 'Editar', exact: true }).click()
       await page.getByLabel('Nombre', { exact: true }).fill('Café actualizado')
@@ -213,7 +245,7 @@ test('la carta persiste productos y solo admite cambios autenticados', { timeout
       await page.getByRole('button', { name: /Cafetería de prueba/ }).click()
       const updatedRow = page.locator('.admin-row').filter({ has: page.getByRole('heading', { name: 'Café actualizado' }) })
       await updatedRow.getByRole('button', { name: 'Editar', exact: true }).click()
-      const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR/gAAAAASUVORK5CYII=', 'base64')
+      const png = await sharp(randomBytes(1024 * 768 * 3), { raw: { width: 1024, height: 768, channels: 3 } }).png().toBuffer()
       await page.getByLabel(/Subir foto/).setInputFiles({ name: 'foto.png', mimeType: 'image/png', buffer: png })
       await page.getByRole('button', { name: 'Guardar cambios' }).click()
       await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -221,7 +253,32 @@ test('la carta persiste productos y solo admite cambios autenticados', { timeout
       assert.ok(uploadedProduct?.image.startsWith('/api/menu/photos/'))
       const photo = await req(uploadedProduct.image)
       assert.equal(photo.status, 200)
-      assert.deepEqual(Buffer.from(await photo.arrayBuffer()), png)
+      assert.equal(photo.headers.get('content-type'), 'image/webp')
+      assert.match(photo.headers.get('cache-control')!, /immutable/)
+      const fullBuffer = Buffer.from(await photo.arrayBuffer())
+      const fullMetadata = await sharp(fullBuffer).metadata()
+      assert.equal(fullMetadata.format, 'webp')
+      assert.ok(fullMetadata.width! <= 1600 && fullMetadata.height! <= 1600)
+      assert.ok(fullBuffer.length < png.length)
+      const thumb = await req(`${uploadedProduct.image}?size=thumb`)
+      assert.equal(thumb.headers.get('content-type'), 'image/webp')
+      const thumbBuffer = Buffer.from(await thumb.arrayBuffer())
+      const thumbMetadata = await sharp(thumbBuffer).metadata()
+      assert.ok(thumbMetadata.width! <= 320 && thumbMetadata.height! <= 320)
+      assert.ok(thumbBuffer.length < fullBuffer.length)
+      const legacyId = randomUUID()
+      await pool!.query('INSERT INTO menu_photos (id, content_type, data) VALUES ($1, $2, $3)', [legacyId, 'image/png', png])
+      const legacyPhoto = await req(`/api/menu/photos/${legacyId}?size=thumb`)
+      assert.equal(legacyPhoto.headers.get('content-type'), 'image/png')
+      assert.deepEqual(Buffer.from(await legacyPhoto.arrayBuffer()), png)
+      await page.goto(`${origin}/`)
+      await page.getByRole('button', { name: 'Cafetería de prueba' }).click()
+      const newPublicRow = page.locator('.menu-item').filter({ has: page.getByRole('heading', { name: 'Café actualizado' }) })
+      await expect(newPublicRow.locator('img')).toHaveAttribute('src', `${uploadedProduct.image}?size=thumb`)
+      await newPublicRow.getByRole('button', { name: 'Ampliar foto de Café actualizado' }).click()
+      await expect(page.getByRole('dialog').getByRole('img')).toHaveAttribute('src', uploadedProduct.image)
+      await page.getByRole('button', { name: 'Cerrar foto' }).click()
+      await page.goto(`${origin}/dashboard`)
       await page.getByRole('button', { name: 'Códigos QR' }).click()
       await expect(page.getByLabel('Nombre de la red')).toHaveValue('Red prueba')
       await expect(page.getByLabel('Dirección de la carta')).toHaveValue(`${origin}/`)
@@ -261,6 +318,21 @@ test('la carta persiste productos y solo admite cambios autenticados', { timeout
       await page.unroute('**/api/menu/categories')
       await page.getByRole('button', { name: 'Reintentar' }).click()
       await expect(page.getByRole('button', { name: /Pastelería de prueba/ })).toBeVisible()
+      await page.goto(`${origin}/dashboard`)
+      await page.getByRole('button', { name: /Cafetería de prueba/ }).click()
+      await page.getByRole('button', { name: 'Eliminar Producto 0' }).click()
+      await expect(page.getByRole('alertdialog')).toContainText('Producto 0')
+      await page.getByRole('button', { name: 'Cancelar' }).click()
+      await expect(page.getByRole('heading', { name: 'Producto 0' })).toBeVisible()
+      await page.getByRole('button', { name: 'Eliminar Producto 0' }).click()
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Eliminar', exact: true }).click()
+      await expect(page.getByRole('heading', { name: 'Producto 0' })).toHaveCount(0)
+      await page.getByRole('button', { name: 'Eliminar categoría', exact: true }).click()
+      await expect(page.getByRole('alertdialog')).toContainText('3 productos')
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Eliminar', exact: true }).click()
+      await expect(page.getByRole('alertdialog')).toHaveCount(0)
+      await expect(page.getByRole('button', { name: /Cafetería de prueba/ })).toHaveCount(0)
+      assert.equal((await req(`/api/menu/categories/${category.id}/products`)).status, 404)
     } finally { await browser.close() }
     assert.equal((await post('/api/auth/sign-out', {}, cookie)).status, 200)
     assert.equal((await post(`/api/admin/menu/products/${product.id}`, { name: 'Sin sesión' }, cookie, 'PATCH')).status, 401)

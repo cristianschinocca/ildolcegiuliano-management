@@ -29,8 +29,11 @@ export function createApp() {
 
   if (process.env.NODE_ENV === 'production') {
     const dist = resolve(fileURLToPath(new URL('../dist', import.meta.url)))
-    app.use(express.static(dist))
-    app.get('/{*path}', (_request, response) => response.sendFile(resolve(dist, 'index.html')))
+    app.use(express.static(dist, { setHeaders(response, filePath) {
+      if (filePath.endsWith('.html')) response.setHeader('Cache-Control', 'no-cache')
+      else if (/[/\\]assets[/\\].+-[A-Za-z0-9_-]{8,}\.[^/\\]+$/.test(filePath)) response.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
+    } }))
+    app.get('/{*path}', (_request, response) => { response.set('Cache-Control', 'no-cache'); response.sendFile(resolve(dist, 'index.html')) })
   }
   return app
 }

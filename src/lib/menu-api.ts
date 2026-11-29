@@ -15,6 +15,9 @@ export type QrSettings = { menuUrl: string; ssid: string; security: 'WPA' | 'WEP
 
 const currency = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', minimumFractionDigits: 0, maximumFractionDigits: 2 })
 export function formatPrice(cents: number) { return currency.format(cents / 100) }
+export function thumbnailUrl(image: string) {
+  return /^\/api\/menu\/photos\/[0-9a-f-]{36}$/i.test(image) ? `${image}?size=thumb` : image
+}
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const response = await fetch(path, { credentials: 'same-origin', ...options })
@@ -33,8 +36,10 @@ export const menuApi = {
   admin: (signal?: AbortSignal) => request<AdminCategory[]>('/api/admin/menu', { signal }),
   createCategory: (name: string) => write<AdminCategory>('/api/admin/menu/categories', 'POST', { name }),
   updateCategory: (id: string, body: Partial<Pick<MenuCategory, 'name' | 'favorite'>>) => write<MenuCategory>(`/api/admin/menu/categories/${encodeURIComponent(id)}`, 'PATCH', body),
+  deleteCategory: (id: string, expectedIds: string[]) => request<{ cleanupPending: boolean }>(`/api/admin/menu/categories/${encodeURIComponent(id)}`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ expectedIds }) }),
   createProduct: (categoryId: string, body: ProductInput) => write<MenuProduct>('/api/admin/menu/products', 'POST', { categoryId, ...body }),
   updateProduct: (id: string, body: Partial<ProductInput & Pick<MenuProduct, 'favorite'>>) => write<MenuProduct>(`/api/admin/menu/products/${encodeURIComponent(id)}`, 'PATCH', body),
+  deleteProduct: (id: string) => request<{ cleanupPending: boolean }>(`/api/admin/menu/products/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   move: (kind: 'categories' | 'products', id: string, direction: 'up' | 'down') => write<void>(`/api/admin/menu/${kind}/${encodeURIComponent(id)}/move`, 'POST', { direction }),
   uploadPhoto: (file: File) => request<{ url: string }>('/api/admin/menu/photos', { method: 'POST', headers: { 'Content-Type': file.type }, body: file }),
   qr: (signal?: AbortSignal) => request<QrSettings>('/api/admin/menu/qr', { signal }),

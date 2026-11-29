@@ -2,8 +2,12 @@ import { createCipheriv, createDecipheriv, randomBytes, randomUUID, scryptSync }
 import { json, raw, Router } from 'express'
 import { fromNodeHeaders } from 'better-auth/node'
 import { z } from 'zod'
+import sharp from 'sharp'
 import { auth, pool } from './auth.js'
 import { config } from './config.js'
+import { cachedMenu, invalidateMenuCache } from './menu-cache.js'
+import { readBunnyPhoto, removeBunnyPhotos, uploadBunnyPhotos, usesBunny } from './photo-storage.js'
+import { cleanupDeletedPhotos, enqueueUnusedPhotos, validateManagedPhoto } from './photo-cleanup.js'
 
 const idSchema = z.uuid()
 const nameSchema = z.string().trim().min(1).max(100)
@@ -40,22 +44,30 @@ publicMenu.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next
 publicMenu.get('/photos/:id', async (req, res) => {
   const id = idSchema.safeParse(req.params.id)
   if (!id.success) return res.status(400).end()
-  const result = await pool.query('SELECT content_type, data FROM menu_photos WHERE id = $1', [id.data])
+  const thumbnail = req.query.size === 'thumb'
+  const result = await pool.query(`SELECT CASE WHEN $2::boolean AND thumbnail IS NOT NULL THEN 'image/webp' ELSE content_type END AS content_type,
+    CASE WHEN $2::boolean AND thumbnail IS NOT NULL THEN thumbnail ELSE data END AS data, storage_key FROM menu_photos WHERE id = $1`, [id.data, thumbnail])
   if (!result.rowCount) return res.status(404).end()
-  res.set({ 'Content-Type': result.rows[0].content_type, 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' })
-  return res.send(result.rows[0].data)
+  const photo = result.rows[0]
+  const data = photo.storage_key ? await readBunnyPhoto(photo.storage_key, thumbnail) : photo.data
+  res.set({ 'Content-Type': photo.content_type, 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' })
+  return res.send(data)
 })
 publicMenu.get('/categories', async (_req, res) => {
-  const result = await pool.query(`SELECT ${categoryColumns} FROM menu_categories ORDER BY position`)
-  res.json(result.rows)
+  const categories = await cachedMenu('categories', async () => (await pool.query(`SELECT ${categoryColumns} FROM menu_categories ORDER BY position`)).rows)
+  res.set('Cache-Control', 'public, no-cache')
+  res.json(categories)
 })
 publicMenu.get('/categories/:id/products', async (req, res) => {
   const id = idSchema.safeParse(req.params.id)
   if (!id.success) return res.status(400).json({ error: 'Categoría inválida.' })
-  const exists = await pool.query('SELECT 1 FROM menu_categories WHERE id = $1', [id.data])
-  if (!exists.rowCount) return res.status(404).json({ error: 'Categoría no encontrada.' })
-  const result = await pool.query(`SELECT ${productColumns} FROM menu_products WHERE category_id = $1 ORDER BY position`, [id.data])
-  return res.json(result.rows)
+  const products = await cachedMenu(`products:${id.data}`, async () => {
+    const exists = await pool.query('SELECT 1 FROM menu_categories WHERE id = $1', [id.data])
+    return exists.rowCount ? (await pool.query(`SELECT ${productColumns} FROM menu_products WHERE category_id = $1 ORDER BY position`, [id.data])).rows : null
+  })
+  if (!products) return res.status(404).json({ error: 'Categoría no encontrada.' })
+  res.set('Cache-Control', 'public, no-cache')
+  return res.json(products)
 })
 
 export const adminMenu = Router()
@@ -68,6 +80,12 @@ adminMenu.use(async (req, res, next) => {
   if (!session) return res.status(401).json({ error: 'Iniciá sesión para administrar la carta.' })
   res.locals.userId = session.user.id
   return next()
+})
+adminMenu.use((req, res, next) => {
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && /^\/(categories|products)(\/|$)/i.test(req.path)) {
+    res.once('finish', () => { if (res.statusCode >= 200 && res.statusCode < 300) invalidateMenuCache() })
+  }
+  next()
 })
 adminMenu.use('/qr', async (_req, res, next) => {
   const role = await pool.query('SELECT team_role FROM "user" WHERE id = $1', [res.locals.userId])
@@ -82,11 +100,26 @@ adminMenu.post('/photos', raw({ type: ['image/jpeg', 'image/png', 'image/webp'],
     (type === 'image/png' && data.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) ||
     (type === 'image/webp' && data.subarray(0, 4).toString() === 'RIFF' && data.subarray(8, 12).toString() === 'WEBP')
   if (!valid) return res.status(400).json({ error: 'La imagen no tiene un formato válido.' })
+  let optimized: Buffer
+  let thumbnail: Buffer
+  try {
+    optimized = await sharp(data, { limitInputPixels: 40_000_000 }).autoOrient().resize(1600, 1600, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 80 }).toBuffer()
+    thumbnail = await sharp(optimized).resize(320, 320, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 75 }).toBuffer()
+  } catch {
+    return res.status(400).json({ error: 'No se pudo procesar la imagen. Revisá el archivo y sus dimensiones.' })
+  }
   const id = randomUUID()
-  await pool.query('INSERT INTO menu_photos (id, content_type, data) VALUES ($1, $2, $3)', [id, type, data])
+  if (usesBunny()) {
+    const key = `menu/${id}`
+    await uploadBunnyPhotos(key, optimized, thumbnail)
+    try { await pool.query('INSERT INTO menu_photos (id, content_type, storage_key) VALUES ($1, $2, $3)', [id, 'image/webp', key]) }
+    catch (error) { await removeBunnyPhotos(key).catch(() => console.error('No se pudo limpiar una foto incompleta en Bunny Storage.')); throw error }
+  } else {
+    await pool.query('INSERT INTO menu_photos (id, content_type, data, thumbnail) VALUES ($1, $2, $3, $4)', [id, 'image/webp', optimized, thumbnail])
+  }
   return res.status(201).json({ url: `/api/menu/photos/${id}` })
 })
-adminMenu.use(json({ limit: '16kb' }))
+adminMenu.use(json({ limit: '256kb' }))
 const qrSchema = z.object({ menuUrl: z.union([z.literal(''), z.url().max(2048).refine(value => ['http:', 'https:'].includes(new URL(value).protocol))]), ssid: z.string().max(32), security: z.enum(['WPA', 'WEP', 'nopass']), password: z.string().max(63) }).strict()
 adminMenu.get('/qr', async (_req, res) => {
   const result = await pool.query('SELECT menu_url, ssid, security, encrypted_password FROM menu_qr_settings WHERE id = true')
@@ -102,7 +135,7 @@ adminMenu.patch('/qr', async (req, res) => {
   return res.status(204).end()
 })
 adminMenu.get('/', async (_req, res) => {
-  const result = await pool.query(`
+  const categories = await cachedMenu('admin', async () => (await pool.query(`
     SELECT c.id, c.name, c.favorite, c.position,
       COALESCE(jsonb_agg(jsonb_build_object(
         'id', p.id, 'name', p.name, 'description', p.description, 'priceCents', p.price_cents,
@@ -110,8 +143,9 @@ adminMenu.get('/', async (_req, res) => {
       ) ORDER BY p.position) FILTER (WHERE p.id IS NOT NULL), '[]'::jsonb) AS items
     FROM menu_categories c LEFT JOIN menu_products p ON p.category_id = c.id
     GROUP BY c.id ORDER BY c.position
-  `)
-  res.json(result.rows)
+  `)).rows)
+  res.set('Cache-Control', 'private, no-cache')
+  res.json(categories)
 })
 adminMenu.post('/categories', async (req, res) => {
   const data = categoryFields.pick({ name: true }).safeParse(req.body)
@@ -133,6 +167,27 @@ adminMenu.patch('/categories/:id', async (req, res) => {
   if (!result.rowCount) return res.status(404).json({ error: 'Categoría no encontrada.' })
   return res.json(result.rows[0])
 })
+adminMenu.delete('/categories/:id', async (req, res) => {
+  const id = idSchema.safeParse(req.params.id)
+  const data = z.object({ expectedIds: z.array(idSchema).max(5000).refine(ids => new Set(ids).size === ids.length) }).strict().safeParse(req.body)
+  if (!id.success || !data.success) return res.status(400).json({ error: 'Datos de categoría inválidos.' })
+  const client = await pool.connect()
+  let keys: string[] = []
+  try {
+    await client.query('BEGIN')
+    await client.query('SELECT pg_advisory_xact_lock($1)', [94721002])
+    const category = await client.query('SELECT id FROM menu_categories WHERE id = $1 FOR UPDATE', [id.data])
+    if (!category.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Categoría no encontrada.' }) }
+    const products = await client.query('SELECT id FROM menu_products WHERE category_id = $1 ORDER BY id', [id.data])
+    const expected = [...data.data.expectedIds].sort()
+    if (products.rows.length !== expected.length || products.rows.some((row, index) => row.id !== expected[index])) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'Los productos de esta categoría cambiaron. Cerrá el aviso y actualizá la página antes de continuar.' }) }
+    const removed = await client.query('DELETE FROM menu_products WHERE category_id = $1 RETURNING image_url', [id.data])
+    keys = await enqueueUnusedPhotos(client, removed.rows.map(row => row.image_url))
+    await client.query('DELETE FROM menu_categories WHERE id = $1', [id.data])
+    await client.query('COMMIT')
+  } catch (error) { await client.query('ROLLBACK'); throw error } finally { client.release() }
+  return res.json({ cleanupPending: await cleanupDeletedPhotos(keys) })
+})
 adminMenu.post('/products', async (req, res) => {
   const data = productFields.omit({ favorite: true }).extend({ categoryId: idSchema }).safeParse(req.body)
   if (!data.success) return res.status(400).json({ error: 'Revisá el nombre, precio y URL de la foto.' })
@@ -142,6 +197,7 @@ adminMenu.post('/products', async (req, res) => {
     await client.query('SELECT pg_advisory_xact_lock($1)', [94721002])
     const category = await client.query('SELECT 1 FROM menu_categories WHERE id = $1', [data.data.categoryId])
     if (!category.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Categoría no encontrada.' }) }
+    if (!await validateManagedPhoto(client, data.data.image)) { await client.query('ROLLBACK'); return res.status(400).json({ error: 'La foto elegida ya no está disponible. Volvé a subirla.' }) }
     const result = await client.query(`INSERT INTO menu_products (id, category_id, name, description, price_cents, image_url, position)
       VALUES ($1,$2,$3,$4,$5,$6,(SELECT COALESCE(MAX(position) + 1, 0) FROM menu_products WHERE category_id = $2)) RETURNING ${productColumns}`,
     [randomUUID(), data.data.categoryId, data.data.name, data.data.description, data.data.priceCents, data.data.image])
@@ -154,12 +210,34 @@ adminMenu.patch('/products/:id', async (req, res) => {
   const data = productFields.partial().strict().refine(value => Object.keys(value).length > 0).safeParse(req.body)
   if (!id.success || !data.success) return res.status(400).json({ error: 'Revisá los datos del producto.' })
   const value = data.data
-  const result = await pool.query(`UPDATE menu_products SET name = COALESCE($2, name), description = COALESCE($3, description),
-    price_cents = COALESCE($4, price_cents), image_url = CASE WHEN $5 THEN $6 ELSE image_url END,
-    favorite = COALESCE($7, favorite) WHERE id = $1 RETURNING ${productColumns}`,
-  [id.data, value.name ?? null, value.description ?? null, value.priceCents ?? null, Object.hasOwn(value, 'image'), value.image ?? null, value.favorite ?? null])
-  if (!result.rowCount) return res.status(404).json({ error: 'Producto no encontrado.' })
-  return res.json(result.rows[0])
+  const client = await pool.connect()
+  try {
+    await client.query('BEGIN')
+    await client.query('SELECT pg_advisory_xact_lock($1)', [94721002])
+    if (!await validateManagedPhoto(client, value.image)) { await client.query('ROLLBACK'); return res.status(400).json({ error: 'La foto elegida ya no está disponible. Volvé a subirla.' }) }
+    const result = await client.query(`UPDATE menu_products SET name = COALESCE($2, name), description = COALESCE($3, description),
+      price_cents = COALESCE($4, price_cents), image_url = CASE WHEN $5 THEN $6 ELSE image_url END,
+      favorite = COALESCE($7, favorite) WHERE id = $1 RETURNING ${productColumns}`,
+    [id.data, value.name ?? null, value.description ?? null, value.priceCents ?? null, Object.hasOwn(value, 'image'), value.image ?? null, value.favorite ?? null])
+    await client.query('COMMIT')
+    if (!result.rowCount) return res.status(404).json({ error: 'Producto no encontrado.' })
+    return res.json(result.rows[0])
+  } catch (error) { await client.query('ROLLBACK'); throw error } finally { client.release() }
+})
+adminMenu.delete('/products/:id', async (req, res) => {
+  const id = idSchema.safeParse(req.params.id)
+  if (!id.success) return res.status(400).json({ error: 'Producto inválido.' })
+  const client = await pool.connect()
+  let keys: string[] = []
+  try {
+    await client.query('BEGIN')
+    await client.query('SELECT pg_advisory_xact_lock($1)', [94721002])
+    const result = await client.query('DELETE FROM menu_products WHERE id = $1 RETURNING image_url', [id.data])
+    if (!result.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Producto no encontrado.' }) }
+    keys = await enqueueUnusedPhotos(client, result.rows.map(row => row.image_url))
+    await client.query('COMMIT')
+  } catch (error) { await client.query('ROLLBACK'); throw error } finally { client.release() }
+  return res.json({ cleanupPending: await cleanupDeletedPhotos(keys) })
 })
 
 async function moveItem(kind: 'category' | 'product', id: string, direction: 'up' | 'down') {
