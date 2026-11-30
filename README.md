@@ -43,7 +43,7 @@ En la administración de la carta se consultan los productos de la categoría se
 
 Al eliminar un producto o categoría se eliminan también sus fotos subidas que no se compartan con otros productos. Las imágenes alojadas en URL externas no se pueden borrar desde el sistema. Si Bunny no responde, la eliminación queda pendiente y se reintenta automáticamente mientras el servidor esté en ejecución.
 
-Las migraciones de la carta se aplican automáticamente cuando arranca el contenedor de la aplicación.
+Las migraciones de autenticación y de la carta se aplican automáticamente cuando arranca el contenedor de desarrollo.
 
 El QR de la carta usa automáticamente el origen desde el que se abre el panel. En desarrollo apunta a `localhost` y no sirve para los teléfonos de los clientes. Al publicar el sitio, configurá `APP_ORIGIN` con el dominio HTTPS definitivo y descargá nuevamente el QR desde ese dominio; los QR descargados anteriormente conservan su dirección original.
 
@@ -65,7 +65,7 @@ Las sesiones vencen después de 24 horas sin actividad; al usar el panel, la ses
 
 ### Imagen para producción y respaldos
 
-`docker build -f Dockerfile.production -t il-dolce:production .` prepara una imagen de producción. Antes de arrancarla se deben configurar las variables de entorno, PostgreSQL, HTTPS y el proxy; ejecutá las migraciones con `node dist-server/migrate.js` desde la imagen antes de iniciar la versión nueva. La imagen no incluye `.env`. No publiques los puertos de PostgreSQL ni de la aplicación directamente en internet; usá un proxy HTTPS. Ajustá `TRUST_PROXY_HOPS` a la infraestructura real.
+`docker build -f Dockerfile.production -t il-dolce:production .` prepara una imagen de producción. Antes de arrancarla se deben configurar las variables de entorno, PostgreSQL, HTTPS y el proxy. Al iniciar, la imagen aplica las migraciones y solo arranca el servidor si finalizan correctamente. La imagen no incluye `.env`. No publiques los puertos de PostgreSQL ni de la aplicación directamente en internet; usá un proxy HTTPS. Ajustá `TRUST_PROXY_HOPS` a la infraestructura real. Consultá la [guía de despliegue en Easypanel](docs/despliegue-easypanel.md) para el procedimiento completo.
 
 Para generar manualmente una copia de PostgreSQL del entorno Docker local, desde la raíz del proyecto:
 

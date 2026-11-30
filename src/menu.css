@@ -9,7 +9,7 @@ body:has(.menu-section){background:#fff;color:#142f43}
 .menu-heading h1{color:#153951}
 .menu-heading p{color:#415f72}
 .menu-section .menu-heading-photo{border-radius:0}
-.menu-section .category-nav{gap:8px;margin-top:32px;padding-top:3px;padding-bottom:12px}
+.menu-section .category-nav{gap:8px;margin-top:32px;padding:6px 6px 12px}
 .menu-section .category-nav button{height:auto;min-height:44px;padding:11px 18px;border:0;border-radius:8px;background:#f1f6f8;color:#284e65;box-shadow:none;font-family:inherit;font-size:13px;font-weight:700}
 .menu-section .category-nav button::after{display:none}
 .menu-section .category-nav button[aria-pressed="true"]{background:#155d89;color:#fff}
@@ -48,6 +48,30 @@ body:has(.menu-section) footer p{color:#d8e8f0}
 .photo-image-stage{background:#f1f6f8;border-radius:10px}
 .photo-description{color:#4f6979}
 .photo-price{border:0;padding:0}
+.photo-dialog{width:max-content;max-width:92vw;max-height:90dvh;padding:0;overflow:visible;background:transparent;box-shadow:none}
+.photo-dialog-title{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.photo-dialog .photo-close{position:absolute;top:10px;right:10px;z-index:1;background:#fff;color:#153951;border-radius:50%;box-shadow:0 2px 10px rgba(12,33,48,.2)}
+.photo-dialog .photo-close:hover{background:#eaf3f8}
+.photo-image-stage{border-radius:12px;background:transparent}
+.photo-full{width:auto;max-width:92vw;max-height:90dvh;border-radius:12px}
 @media(max-width:600px){.menu-section{padding-top:24px}.menu-section .category-nav{gap:7px;margin-top:24px}.menu-section .category-nav button{padding:10px 15px}.menu-section .category{padding-top:20px}.menu-section .menu-item{min-height:130px;padding:18px 0}.menu-section .category-title{margin-bottom:10px}.menu-section .contact{padding:26px}.menu-section .menu-heading-photo{border-radius:0}}
-.category-scroll-wrap{position:relative}.category-scroll-hint{display:none}@media(max-width:600px){.category-scroll-wrap{margin:24px -20px 0}.menu-section .category-nav{margin:0;padding:3px 20px 12px}.category-scroll-hint{position:absolute;top:3px;right:0;height:44px;width:56px;display:flex;align-items:center;justify-content:flex-end;padding-right:5px;background:linear-gradient(90deg,transparent,#fff 65%);pointer-events:none}.category-scroll-hint button{display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:50%;color:#155d89;background:#fff;box-shadow:0 1px 5px rgba(18,63,96,.18);pointer-events:auto;cursor:pointer}.category-scroll-hint button svg{animation:category-hint 1.8s ease-in-out 3}@keyframes category-hint{0%,100%{transform:translateX(-3px)}50%{transform:translateX(2px)}}}@media(prefers-reduced-motion:reduce){.category-scroll-hint svg{animation:none}}
+.category-scroll-wrap{position:relative}.category-scroll-hint{display:none}@media(max-width:600px){.category-scroll-wrap{margin:24px -20px 0}.menu-section .category-nav{margin:0;padding:6px 20px 12px}.category-scroll-hint{position:absolute;top:6px;right:0;height:44px;width:56px;display:flex;align-items:center;justify-content:flex-end;padding-right:5px;background:linear-gradient(90deg,transparent,#fff 65%);pointer-events:none}.category-scroll-hint button{display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:50%;color:#155d89;background:#fff;box-shadow:0 1px 5px rgba(18,63,96,.18);pointer-events:auto;cursor:pointer}.category-scroll-hint button svg{animation:category-hint 1.8s ease-in-out 3}@keyframes category-hint{0%,100%{transform:translateX(-3px)}50%{transform:translateX(2px)}}}@media(prefers-reduced-motion:reduce){.category-scroll-hint svg{animation:none}}
 .menu-feedback{margin:24px 0;color:#4f6979;font-size:14px;line-height:1.5}.menu-feedback button{padding:0;border:0;background:none;color:#155d89;font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer}.category-featured{margin-left:5px;font-size:10px;font-weight:600;opacity:.85}
+
+/* Carta: fotos protagonistas y datos fáciles de recorrer. */
+.menu-section .items-grid{gap:16px}
+.menu-section .menu-item{min-height:184px;gap:16px;padding:16px;background:#fff;border:1px solid #e1ebf1;border-radius:14px}
+.menu-section .item-copy{padding:4px 0;overflow-wrap:anywhere}
+.menu-section .item-copy h3{font-size:17px;line-height:1.3;letter-spacing:-.015em}
+.menu-section .item-copy>p{margin:8px 0 16px;line-height:1.5}
+.menu-section .item-note{margin-bottom:10px;font-size:12px}
+.menu-section .price{font-size:16px;letter-spacing:-.01em}
+.menu-section .item-photo{width:38%;max-width:150px;height:auto;min-height:150px;align-self:stretch;border-radius:10px;background:#f1f6f8}
+.menu-section .item-photo .item-image{height:100%;min-height:150px}
+.menu-section .item-photo:focus-visible{outline:3px solid #155d89;outline-offset:3px}
+@media(max-width:600px){
+  .menu-section .items-grid{gap:12px}
+  .menu-section .menu-item{min-height:156px;padding:14px;gap:14px}
+  .menu-section .item-photo{width:36%;max-width:132px;min-height:126px}
+  .menu-section .item-photo .item-image{min-height:126px}
+}

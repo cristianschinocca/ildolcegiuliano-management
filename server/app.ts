@@ -4,7 +4,7 @@ import { rateLimit } from 'express-rate-limit'
 import { toNodeHandler } from 'better-auth/node'
 import { fileURLToPath } from 'node:url'
 import { resolve } from 'node:path'
-import { auth } from './auth.js'
+import { auth, pool } from './auth.js'
 import { publicMenu, adminMenu } from './menu-routes.js'
 import { teamRoutes } from './team-routes.js'
 import { recoveryAvailable } from './mailer.js'
@@ -12,6 +12,14 @@ import { recoveryAvailable } from './mailer.js'
 export function createApp() {
   const app = express()
   app.disable('x-powered-by')
+  app.get('/healthz', async (_request, response) => {
+    try {
+      await pool.query('SELECT 1')
+      response.set('Cache-Control', 'no-store').status(200).json({ status: 'ok' })
+    } catch {
+      response.set('Cache-Control', 'no-store').status(503).json({ status: 'unavailable' })
+    }
+  })
   app.use(helmet({
     strictTransportSecurity: process.env.NODE_ENV === 'production' ? { maxAge: 15552000, includeSubDomains: false } : false,
     contentSecurityPolicy: process.env.NODE_ENV === 'production' ? {

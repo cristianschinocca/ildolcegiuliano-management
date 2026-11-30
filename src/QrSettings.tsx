@@ -4,6 +4,22 @@ import { BookOpen, Download, QrCode, Save, Wifi } from 'lucide-react'
 import { menuApi } from './lib/menu-api'
 import type { QrSettings as Values } from './lib/menu-api'
 
+// Iconos basados en Lucide (ISC), incrustados para que el SVG descargado sea autónomo.
+function qrIcon(paths: string) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect x="1" y="1" width="30" height="30" rx="8" fill="#155d89" stroke="white" stroke-width="1.5"/><g transform="translate(4 4)" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">${paths}</g></svg>`
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`
+}
+const qrIcons = {
+  menu: qrIcon('<path d="M8 2v2M13 2v2"/><path d="M5 8h13v8a5 5 0 0 1-5 5h-3a5 5 0 0 1-5-5z" fill="white" stroke="none"/><path d="M18 9h1a3 3 0 0 1 0 6h-1"/>'),
+  wifi: qrIcon('<path d="M2 8.82a15 15 0 0 1 20 0M5 12.859a10 10 0 0 1 14 0M8.5 16.429a5 5 0 0 1 7 0" stroke-width="3"/><circle cx="12" cy="20" r="1.7" fill="white" stroke="none"/>'),
+}
+function StyledQr({ id, value, icon, label }: { id: string; value: string; icon: string; label: string }) {
+  return <svg id={id} className="qr-code" viewBox="0 0 224 224" xmlns="http://www.w3.org/2000/svg" role="img" aria-label={label}>
+    <rect x="1" y="1" width="222" height="222" rx="16" fill="white" stroke="#155d89" strokeWidth="2"/>
+    <QRCodeSVG x={12} y={12} value={value} size={200} marginSize={4} level="H" imageSettings={{ src: icon, width: 34, height: 34, excavate: false }} aria-hidden="true"/>
+  </svg>
+}
+
 function escapeWifi(value: string) { return value.replace(/[\\;,:\"]/g, '\\$&') }
 function downloadQr(id: string, filename: string) {
   const svg = document.getElementById(id)
@@ -53,7 +69,7 @@ export default function QrSettings() {
         <input id="menu-url" type="url" value={menuUrl} readOnly/>
         {isLocal && <p>Esta dirección local solo funciona en este dispositivo. Cuando publiques la carta, descargá un QR nuevo desde el dominio definitivo.</p>}
         <div className="qr-preview">
-          <QRCodeSVG id="menu-qr" value={menuUrl} size={176} marginSize={4} title="QR de la carta"/>
+          <StyledQr id="menu-qr" value={menuUrl} icon={qrIcons.menu} label="QR de la carta"/>
           <div className="qr-preview-copy"><strong>Listo para compartir</strong><p>El código se genera con la dirección actual de la carta.</p><button className="admin-secondary" onClick={() => downloadQr('menu-qr', 'qr-carta.svg')}><Download size={16} aria-hidden="true"/> Descargar QR</button></div>
         </div>
       </section>
@@ -66,7 +82,7 @@ export default function QrSettings() {
         <select id="wifi-security" value={values.security} disabled={saving} onChange={e => change({ security: e.target.value as Values['security'] })}><option value="WPA">WPA/WPA2/WPA3</option><option value="WEP">WEP</option><option value="nopass">Red abierta</option></select>
         {values.security !== 'nopass' && <><label htmlFor="wifi-password">Contraseña de la red</label><input id="wifi-password" type="password" value={values.password} maxLength={63} disabled={saving} onChange={e => change({ password: e.target.value })} autoComplete="off"/></>}
         <div className="qr-generate"><button type="button" className="admin-primary" disabled={!wifiValue} onClick={() => setGeneratedWifi(wifiValue)}><QrCode size={16} aria-hidden="true"/> Generar QR</button><p>Guardá la configuración para conservar los datos de la red.</p></div>
-        {generatedWifi ? <div className="qr-preview"><QRCodeSVG id="wifi-qr" value={generatedWifi} size={176} marginSize={4} title="QR de Wi-Fi"/><div className="qr-preview-copy"><strong>Listo para compartir</strong><p>El código contiene la contraseña de la red.</p><button className="admin-secondary" onClick={() => downloadQr('wifi-qr', 'qr-wifi.svg')}><Download size={16} aria-hidden="true"/> Descargar QR</button></div></div> : <div className="qr-placeholder">Generá el QR para poder descargarlo.</div>}
+        {generatedWifi ? <div className="qr-preview"><StyledQr id="wifi-qr" value={generatedWifi} icon={qrIcons.wifi} label="QR de Wi-Fi"/><div className="qr-preview-copy"><strong>Listo para compartir</strong><p>El código contiene la contraseña de la red.</p><button className="admin-secondary" onClick={() => downloadQr('wifi-qr', 'qr-wifi.svg')}><Download size={16} aria-hidden="true"/> Descargar QR</button></div></div> : <div className="qr-placeholder">Generá el QR para poder descargarlo.</div>}
       </section>
     </div>}</>}
   </>

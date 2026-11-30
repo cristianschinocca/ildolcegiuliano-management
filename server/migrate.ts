@@ -1,9 +1,9 @@
 import { pool } from './auth.js'
-import { migrateMenu } from './menu-migration.js'
+import { migrateDatabase } from './migrations.js'
 
 try {
-  await migrateMenu()
-  console.log('Base de la carta actualizada.')
+  await migrateDatabase()
+  console.log('Base de datos actualizada.')
 } finally {
   await pool.end()
 }

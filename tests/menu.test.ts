@@ -6,9 +6,11 @@ import { once } from 'node:events'
 import { createServer } from 'node:net'
 import { request as httpRequest } from 'node:http'
 import { spawn, type ChildProcess } from 'node:child_process'
+import { readFile } from 'node:fs/promises'
 import { Pool } from 'pg'
 import { chromium, expect } from '@playwright/test'
 import sharp from 'sharp'
+import jsQR from 'jsqr'
 
 const originalUrl = process.env.DATABASE_URL
 if (!originalUrl || !['localhost', '127.0.0.1', '::1'].includes(new URL(originalUrl).hostname)) {
@@ -188,6 +190,35 @@ test('la carta persiste productos y solo admite cambios autenticados', { timeout
     const browser = await chromium.launch({ headless: true })
     try {
       const page = await browser.newPage({ viewport: { width: 390, height: 850 } })
+      async function assertQrScans(selector: string, expected: string) {
+        await expect(page.locator(`${selector} svg image`)).toHaveCount(1)
+        const screenshot = await page.locator(selector).screenshot()
+        const image = await sharp(screenshot).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+        const decoded = jsQR(new Uint8ClampedArray(image.data), image.info.width, image.info.height)
+        assert.equal(decoded?.data, expected)
+      }
+      async function assertDownloadedQrScans(title: string, expected: string) {
+        const section = page.getByRole('region', { name: title })
+        const [download] = await Promise.all([page.waitForEvent('download'), section.getByRole('button', { name: 'Descargar QR' }).click()])
+        const path = await download.path()
+        assert.ok(path)
+        const svg = await readFile(path, 'utf8')
+        assert.match(svg, /data:image\/svg\+xml/)
+        const raster = await page.evaluate(async source => {
+          const url = URL.createObjectURL(new Blob([source], { type: 'image/svg+xml' }))
+          try {
+            const image = new Image()
+            image.src = url
+            await image.decode()
+            const canvas = document.createElement('canvas')
+            canvas.width = canvas.height = 352
+            const context = canvas.getContext('2d')!
+            context.drawImage(image, 0, 0, 352, 352)
+            return Array.from(context.getImageData(0, 0, 352, 352).data)
+          } finally { URL.revokeObjectURL(url) }
+        }, svg)
+        assert.equal(jsQR(new Uint8ClampedArray(raster), 352, 352)?.data, expected)
+      }
       async function mobileAction(name: string, action: string) {
         await page.getByRole('button', { name: `Acciones de ${name}` }).click()
         await page.getByRole('menuitem', { name: action, exact: true }).click()
@@ -393,12 +424,16 @@ test('la carta persiste productos y solo admite cambios autenticados', { timeout
       await expect(page.getByLabel('Dirección de la carta')).toHaveValue(`${origin}/`)
       await expect(page.getByLabel('Dirección de la carta')).toHaveAttribute('readonly', '')
       await expect(page.locator('#menu-qr')).toBeVisible()
+      await assertQrScans('#menu-qr', `${origin}/`)
+      await assertDownloadedQrScans('QR de la carta', `${origin}/`)
       await expect(page.getByText('Esta dirección local solo funciona', { exact: false })).toBeVisible()
       await expect(page.locator('#wifi-qr')).toHaveCount(0)
       await page.getByLabel('Nombre de la red').fill('Red actualizada')
       await expect(page.locator('#wifi-qr')).toHaveCount(0)
       await page.getByRole('button', { name: 'Generar QR' }).click()
       await expect(page.locator('#wifi-qr')).toBeVisible()
+      await assertQrScans('#wifi-qr', 'WIFI:T:WPA;S:Red actualizada;P:clave-de-prueba;;')
+      await assertDownloadedQrScans('QR de Wi-Fi', 'WIFI:T:WPA;S:Red actualizada;P:clave-de-prueba;;')
       await page.screenshot({ path: '/tmp/ildolce-qr-mobile.png', fullPage: true })
       await page.setViewportSize({ width: 1440, height: 900 })
       await page.screenshot({ path: '/tmp/ildolce-qr-desktop.png', fullPage: true })
@@ -417,6 +452,14 @@ test('la carta persiste productos y solo admite cambios autenticados', { timeout
       await expect(page.getByLabel('Nombre de la red')).toHaveValue('Red actualizada')
       await expect(page.getByLabel('Contraseña de la red')).toHaveValue('clave-de-prueba')
       await expect(page.locator('#wifi-qr')).toHaveCount(0)
+      const longSsid = `${'A'.repeat(31)};`
+      const longPassword = `${'B'.repeat(62)}\\`
+      await page.getByLabel('Nombre de la red').fill(longSsid)
+      await page.getByLabel('Contraseña de la red').fill(longPassword)
+      await page.getByRole('button', { name: 'Generar QR' }).click()
+      const longWifi = `WIFI:T:WPA;S:${'A'.repeat(31)}\\;;P:${'B'.repeat(62)}\\\\;;`
+      await assertQrScans('#wifi-qr', longWifi)
+      await assertDownloadedQrScans('QR de Wi-Fi', longWifi)
       await page.getByLabel('Seguridad').selectOption('nopass')
       await page.getByRole('button', { name: 'Generar QR' }).click()
       await expect(page.locator('#wifi-qr')).toBeVisible()
