@@ -20,6 +20,11 @@ export async function validateManagedPhoto(client: PoolClient, image: string | n
   return Boolean(result.rowCount)
 }
 
+export async function attachManagedPhoto(client: PoolClient, image: string | null | undefined) {
+  const id = managedPhotoId(image)
+  if (id) await client.query('UPDATE menu_photos SET staged_until = NULL WHERE id = $1', [id])
+}
+
 export async function enqueueUnusedPhotos(client: PoolClient, images: Array<string | null>) {
   const ids = [...new Set(images.map(managedPhotoId).filter((id): id is string => id !== null))]
   const keys: string[] = []
@@ -65,6 +70,21 @@ export async function cleanupDeletedPhotos(keys: string[]) {
 }
 
 let retrying = false
+export async function expireStagedPhotos() {
+  const client = await pool.connect()
+  let keys: string[] = []
+  try {
+    await client.query('BEGIN')
+    const lock = await client.query('SELECT pg_try_advisory_xact_lock($1) AS locked', [94721002])
+    if (!lock.rows[0].locked) { await client.query('ROLLBACK'); return }
+    const expired = await client.query('SELECT id FROM menu_photos WHERE staged_until <= now() ORDER BY staged_until LIMIT 50 FOR UPDATE SKIP LOCKED')
+    const ids = expired.rows.map(row => row.id as string)
+    keys = await enqueueUnusedPhotos(client, ids.map(id => `/api/menu/photos/${id}`))
+    if (ids.length) await client.query('UPDATE menu_photos SET staged_until = NULL WHERE id = ANY($1::uuid[])', [ids])
+    await client.query('COMMIT')
+  } catch (error) { await client.query('ROLLBACK'); throw error } finally { client.release() }
+  await cleanupDeletedPhotos(keys)
+}
 export async function retryPhotoDeletions() {
   if (retrying) return
   retrying = true

@@ -42,14 +42,56 @@ test('limita sesiones activas globales y permite reemplazarlas de forma segura',
     const post = (path: string, body: object, cookie?: string) => fetch(`${api}${path}`, { method: 'POST', headers: { Origin: process.env.APP_ORIGIN!, 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) }, body: JSON.stringify(body) })
     const cookies: string[] = []
     function sessionCookie(response: Response) { return response.headers.getSetCookie().map(value => value.split(';', 1)[0]).join('; ') }
+    const oldLogin = await setupAuth.api.signInEmail({ body: { email, password }, returnHeaders: true })
+    const oldCookie = oldLogin.headers.getSetCookie().map(value => value.split(';', 1)[0]).join('; ')
+    await pool.query(`UPDATE "session" SET "updatedAt" = now() - interval '25 hours', "expiresAt" = now() + interval '6 days' WHERE "userId" = $1`, [oldLogin.response.user.id])
+    await pool.query('DELETE FROM menu_schema_migrations WHERE version = 9')
+    await migrateMenu()
+    assert.equal((await fetch(`${api}/api/admin/menu`, { headers: { Cookie: oldCookie } })).status, 401)
+
+    const activeLogin = await setupAuth.api.signInEmail({ body: { email, password }, returnHeaders: true })
+    const activeCookie = activeLogin.headers.getSetCookie().map(value => value.split(';', 1)[0]).join('; ')
+    const initial = await pool.query(`SELECT "expiresAt" FROM "session" WHERE "userId" = $1 AND "expiresAt" > now()`, [activeLogin.response.user.id])
+    assert.ok(new Date(initial.rows[0].expiresAt).getTime() - Date.now() <= 86_400_000)
+    await pool.query(`UPDATE "session" SET "updatedAt" = now() - interval '2 hours', "expiresAt" = now() + interval '22 hours' WHERE "userId" = $1 AND "expiresAt" > now()`, [activeLogin.response.user.id])
+    for (const path of ['/api/admin/menu', '/api/admin/team/me']) {
+      const response = await fetch(`${api}${path}`, { headers: { Cookie: activeCookie } })
+      assert.equal(response.status, 200)
+      assert.ok(response.headers.getSetCookie().some(cookie => cookie.includes('session_token=')))
+      const renewed = await pool.query(`SELECT "expiresAt" FROM "session" WHERE "userId" = $1 AND "expiresAt" > now()`, [activeLogin.response.user.id])
+      assert.ok(new Date(renewed.rows[0].expiresAt).getTime() - Date.now() > 23 * 60 * 60 * 1000)
+    }
+    await pool.query(`UPDATE "session" SET "expiresAt" = now() - interval '1 second' WHERE "userId" = $1`, [activeLogin.response.user.id])
+    assert.equal((await fetch(`${api}/api/admin/menu`, { headers: { Cookie: activeCookie } })).status, 401)
     for (let index = 0; index < 5; index++) {
       const login = await post('/api/auth/sign-in/email', { email, password })
       assert.equal(login.status, 200)
       cookies.push(sessionCookie(login))
     }
-    const simultaneous = await Promise.all(Array.from({ length: 3 }, () => post('/api/auth/sign-in/email', { email: otherEmail, password })))
+    // Retenemos el bloqueo del trigger para que los tres ingresos superen la comprobación previa.
+    const blocker = await pool.connect()
+    let simultaneous: Response[]
+    try {
+      await blocker.query('SELECT pg_advisory_lock(94721004)')
+      const requests = Promise.all(Array.from({ length: 3 }, () => post('/api/auth/sign-in/email', { email: otherEmail, password })))
+      const deadline = Date.now() + 10_000
+      let waiting = 0
+      while (Date.now() < deadline) {
+        const result = await pool.query(`SELECT count(*)::int AS count FROM pg_stat_activity WHERE datname = current_database() AND wait_event = 'advisory' AND lower(query) LIKE '%insert into%session%'`)
+        waiting = result.rows[0].count
+        if (waiting >= 3) break
+        await new Promise(resolve => setTimeout(resolve, 25))
+      }
+      assert.equal(waiting, 3, 'Los ingresos no alcanzaron simultáneamente el trigger')
+      await blocker.query('SELECT pg_advisory_unlock(94721004)')
+      simultaneous = await requests
+    } finally {
+      await blocker.query('SELECT pg_advisory_unlock_all()')
+      blocker.release()
+    }
     assert.equal(simultaneous.filter(result => result.status === 200).length, 1)
     assert.ok(simultaneous.every(result => result.status === 200 || result.status === 409), `Estados inesperados: ${simultaneous.map(result => result.status).join(', ')}`)
+    for (const response of simultaneous.filter(result => result.status === 409)) assert.equal((await response.json() as { code: string }).code, 'SESSION_LIMIT_REACHED')
     const accepted = simultaneous.find(result => result.status === 200)!
     cookies.push(sessionCookie(accepted))
     assert.equal((await pool.query('SELECT count(*)::int AS count FROM "session" WHERE "expiresAt" > now()')).rows[0].count, 6)

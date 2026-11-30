@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { LogOut, ShieldCheck, UserRound, X } from 'lucide-react'
+import { KeyRound, LogOut, Monitor, Save, ShieldCheck, UserRound, X } from 'lucide-react'
 import { Dialog } from 'radix-ui'
 import { authClient } from './lib/auth-client'
 
@@ -44,6 +44,16 @@ export default function AccountSettings({ user, signingOut, signOut }: { user: {
     } catch { setError('No se pudo cambiar la contraseña. Intentá nuevamente.') }
     finally { setBusy(false) }
   }
+  async function revokeOtherSessions() {
+    if (busy || !window.confirm('¿Cerrar tus sesiones en los demás dispositivos?')) return
+    setBusy(true); setError(''); setMessage('')
+    try {
+      const result = await authClient.revokeOtherSessions()
+      if (result.error) throw new Error()
+      setMessage('Se cerraron tus sesiones en los demás dispositivos.')
+    } catch { setError('No se pudieron cerrar las demás sesiones. Intentá nuevamente.') }
+    finally { setBusy(false) }
+  }
   return <>
     <div className="admin-page-heading"><div><h1>Configuración</h1><p>Administrá los datos y la seguridad de tu cuenta.</p></div></div>
     <div className="settings-layout">
@@ -55,15 +65,15 @@ export default function AccountSettings({ user, signingOut, signOut }: { user: {
           <div className="settings-fields"><div><label htmlFor="profile-name">Nombre</label><input id="profile-name" value={name} maxLength={100} required onChange={event => setName(event.target.value)}/></div><div><label htmlFor="profile-email">Correo electrónico</label><input id="profile-email" value={user.email} readOnly/></div></div>
           <p className="settings-explanation">El correo de acceso no se puede modificar desde aquí.</p>
           {!open && error && <p className="form-message" role="alert">{error}</p>}
-          <button className="admin-primary settings-save" type="submit" disabled={busy || !name.trim() || name.trim() === user.name}>{busy && !open ? 'Guardando…' : 'Guardar nombre'}</button>
+          <button className="admin-primary settings-save" type="submit" disabled={busy || !name.trim() || name.trim() === user.name}><Save size={16} aria-hidden="true"/> {busy && !open ? 'Guardando…' : 'Guardar nombre'}</button>
         </form>
       </section>
-      <section className="settings-card" aria-labelledby="security-heading"><div className="settings-heading"><div><h2 id="security-heading">Seguridad</h2><p>Administrá el acceso a tu cuenta.</p></div><ShieldCheck size={20} aria-hidden="true"/></div><div className="settings-security-row"><div><strong>Contraseña</strong><p>Al cambiarla se cerrarán las demás sesiones.</p></div><button className="admin-secondary" onClick={() => { setError(''); setMessage(''); setOpen(true) }}>Cambiar contraseña</button></div><div className="settings-security-row"><div><strong>Sesión</strong><p>Tu sesión está activa en este dispositivo.</p></div><button className="admin-secondary" disabled={signingOut} onClick={signOut}><LogOut size={16}/> {signingOut ? 'Cerrando sesión…' : 'Cerrar sesión'}</button></div></section>
+      <section className="settings-card" aria-labelledby="security-heading"><div className="settings-heading"><div><h2 id="security-heading">Seguridad</h2><p>Administrá el acceso a tu cuenta.</p></div><ShieldCheck size={20} aria-hidden="true"/></div><div className="settings-security-row"><div><strong>Contraseña</strong><p>Al cambiarla se cerrarán las demás sesiones.</p></div><button className="admin-secondary" onClick={() => { setError(''); setMessage(''); setOpen(true) }}><KeyRound size={16} aria-hidden="true"/> Cambiar contraseña</button></div><div className="settings-security-row"><div><strong>Otros dispositivos</strong><p>Cerrá tus sesiones abiertas en otros dispositivos.</p></div><button className="admin-secondary" disabled={busy} onClick={() => { void revokeOtherSessions() }}><Monitor size={16} aria-hidden="true"/> Cerrar otras sesiones</button></div><div className="settings-security-row"><div><strong>Sesión</strong><p>Tu sesión está activa en este dispositivo.</p></div><button className="admin-secondary" disabled={signingOut} onClick={signOut}><LogOut size={16}/> {signingOut ? 'Cerrando sesión…' : 'Cerrar sesión'}</button></div></section>
     </div>
     <Dialog.Root open={open} onOpenChange={value => { if (!busy) { setOpen(value); setError(''); if (!value) { setCurrentPassword(''); setNewPassword(''); setConfirmation('') } } }}><Dialog.Portal><Dialog.Overlay className="photo-overlay"/><Dialog.Content className="admin-dialog" aria-describedby={undefined}><div className="admin-dialog-heading"><Dialog.Title>Cambiar contraseña</Dialog.Title><Dialog.Close className="admin-icon" aria-label="Cerrar"><X size={20}/></Dialog.Close></div><form onSubmit={changePassword}>
-      <label htmlFor="current-password">Contraseña actual</label><input id="current-password" type="password" autoComplete="current-password" value={currentPassword} required onChange={event => setCurrentPassword(event.target.value)}/>
-      <label htmlFor="new-password">Nueva contraseña</label><input id="new-password" type="password" autoComplete="new-password" minLength={8} maxLength={128} value={newPassword} required onChange={event => setNewPassword(event.target.value)}/>
-      <label htmlFor="confirm-password">Repetir nueva contraseña</label><input id="confirm-password" type="password" autoComplete="new-password" minLength={8} maxLength={128} value={confirmation} required onChange={event => setConfirmation(event.target.value)}/>
+      <label htmlFor="current-password">Contraseña actual</label><input id="current-password" type="password" placeholder="Ingresá tu contraseña actual" autoComplete="current-password" value={currentPassword} required onChange={event => setCurrentPassword(event.target.value)}/>
+      <label htmlFor="new-password">Nueva contraseña</label><input id="new-password" type="password" placeholder="Al menos 8 caracteres" autoComplete="new-password" minLength={8} maxLength={128} value={newPassword} required onChange={event => setNewPassword(event.target.value)}/>
+      <label htmlFor="confirm-password">Repetir nueva contraseña</label><input id="confirm-password" type="password" placeholder="Repetí la nueva contraseña" autoComplete="new-password" minLength={8} maxLength={128} value={confirmation} required onChange={event => setConfirmation(event.target.value)}/>
       {error && <p className="form-message" role="alert">{error}</p>}<div className="admin-dialog-actions"><Dialog.Close className="admin-secondary" type="button">Cancelar</Dialog.Close><button className="admin-primary" type="submit" disabled={busy}>{busy ? 'Guardando…' : 'Actualizar contraseña'}</button></div>
     </form></Dialog.Content></Dialog.Portal></Dialog.Root>
   </>

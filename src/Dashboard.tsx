@@ -1,19 +1,36 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { ArrowDown, ArrowLeft, ArrowUp, ExternalLink, LayoutList, Plus, QrCode, Settings, Star, Trash2, UsersRound, UserRound, LogOut, ChevronDown, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowUp, ExternalLink, LayoutList, MoreHorizontal, Pencil, Plus, QrCode, Settings, Star, Trash2, UsersRound, UserRound, LogOut, ChevronDown, X } from 'lucide-react'
 import { AlertDialog, Dialog, DropdownMenu } from 'radix-ui'
 import { formatPrice, menuApi, thumbnailUrl } from './lib/menu-api'
-import type { AdminCategory } from './lib/menu-api'
+import type { AdminCategorySummary, MenuProduct } from './lib/menu-api'
 import { authClient } from './lib/auth-client'
-import AccountSettings from './AccountSettings'
-import QrSettings from './QrSettings'
-import TeamSettings from './TeamSettings'
+import { Button } from './components/ui/button'
 import { teamApi } from './lib/team-api'
 import type { TeamRole } from './lib/team-api'
 import './dashboard.css'
 
+const AccountSettings = lazy(() => import('./AccountSettings'))
+const QrSettings = lazy(() => import('./QrSettings'))
+const TeamSettings = lazy(() => import('./TeamSettings'))
+type Section = 'carta' | 'qr' | 'configuracion' | 'equipo'
+const sections: Section[] = ['carta', 'qr', 'configuracion', 'equipo']
+
 type Editor = { kind: 'category'; id?: string } | { kind: 'product'; id?: string } | null
-type DeleteTarget = { kind: 'category'; id: string; name: string; ids: string[] } | { kind: 'product'; id: string; name: string } | null
+type DeleteTarget = { kind: 'category'; id: string; name: string; count: number; revision: string } | { kind: 'product'; id: string; name: string } | null
+function ItemActions({ name, pending, first, last, favorite, onMove, onFavorite, onEdit, onDelete }: { name: string; pending: boolean; first: boolean; last: boolean; favorite: boolean; onMove: (direction: 'up' | 'down') => void; onFavorite: () => void; onEdit: () => void; onDelete: () => void }) {
+  return <DropdownMenu.Root modal={false}>
+    <DropdownMenu.Trigger asChild><Button variant="ghost" className="compact-actions" disabled={pending} aria-label={`Acciones de ${name}`}><MoreHorizontal size={20} aria-hidden="true"/></Button></DropdownMenu.Trigger>
+    <DropdownMenu.Portal><DropdownMenu.Content className="account-menu item-actions-menu" align="end" sideOffset={6}>
+      <DropdownMenu.Item className="account-menu-item" disabled={pending || first} onSelect={() => onMove('up')}><ArrowUp size={16}/> Subir</DropdownMenu.Item>
+      <DropdownMenu.Item className="account-menu-item" disabled={pending || last} onSelect={() => onMove('down')}><ArrowDown size={16}/> Bajar</DropdownMenu.Item>
+      <DropdownMenu.Item className="account-menu-item" disabled={pending} onSelect={onFavorite}><Star size={16} fill={favorite ? 'currentColor' : 'none'}/> {favorite ? 'Quitar de destacados' : 'Destacar'}</DropdownMenu.Item>
+      <DropdownMenu.Item className="account-menu-item" disabled={pending} onSelect={onEdit}><Pencil size={16}/> Editar</DropdownMenu.Item>
+      <DropdownMenu.Separator className="account-separator"/>
+      <DropdownMenu.Item className="account-menu-item item-actions-delete" disabled={pending} onSelect={onDelete}><Trash2 size={16}/> Eliminar</DropdownMenu.Item>
+    </DropdownMenu.Content></DropdownMenu.Portal>
+  </DropdownMenu.Root>
+}
 export default function Dashboard({ user }: { user: { id: string; name: string; email: string } }) {
   const [signOutError, setSignOutError] = useState('')
   const [signingOut, setSigningOut] = useState(false)
@@ -24,21 +41,43 @@ export default function Dashboard({ user }: { user: { id: string; name: string; 
     try {
       const result = await authClient.signOut()
       if (result.error) throw new Error('No se pudo cerrar sesión')
+      try { sessionStorage.removeItem(`dashboard-section:${user.id}`) } catch { /* El almacenamiento puede estar deshabilitado. */ }
       window.location.replace('/login')
     } catch {
       setSignOutError('No se pudo cerrar la sesión. Intentá nuevamente.')
       setSigningOut(false)
     }
   }
-  const [categories, setCategories] = useState<AdminCategory[]>([])
+  const [categories, setCategories] = useState<AdminCategorySummary[]>([])
   const [selectedId, setSelectedId] = useState('')
+  const [productCache, setProductCache] = useState<Record<string, MenuProduct[]>>({})
+  const [visibleCounts, setVisibleCounts] = useState<Record<string, number>>({})
+  const [productsLoading, setProductsLoading] = useState(false)
+  const [productsError, setProductsError] = useState('')
+  const [productsVersion, setProductsVersion] = useState(0)
+  const versionRef = useRef(0)
+  const selectedIdRef = useRef('')
+  const moreControllerRef = useRef<AbortController | null>(null)
+  selectedIdRef.current = selectedId
   const [menuLoading, setMenuLoading] = useState(true)
   const [menuError, setMenuError] = useState('')
   const [actionError, setActionError] = useState('')
   const [actionNotice, setActionNotice] = useState('')
   const [pending, setPending] = useState(false)
   const pendingRef = useRef(false)
-  const [section, setSection] = useState<'carta' | 'qr' | 'configuracion' | 'equipo'>('carta')
+  const [section, setSectionState] = useState<Section>(() => {
+    try {
+      const saved = sessionStorage.getItem(`dashboard-section:${user.id}`)
+      if (sections.includes(saved as Section)) return saved as Section
+    } catch { /* El almacenamiento puede estar deshabilitado. */ }
+    return 'carta'
+  })
+  const [visited, setVisited] = useState<Set<Section>>(() => new Set([section]))
+  function setSection(next: Section) {
+    setSectionState(next)
+    setVisited(current => new Set(current).add(next))
+    try { sessionStorage.setItem(`dashboard-section:${user.id}`, next) } catch { /* La navegación funciona sin almacenamiento. */ }
+  }
   const [teamRole, setTeamRole] = useState<TeamRole | null>(null)
   const [roleError, setRoleError] = useState('')
   const [roleRetry, setRoleRetry] = useState(0)
@@ -48,6 +87,9 @@ export default function Dashboard({ user }: { user: { id: string; name: string; 
     teamApi.me(controller.signal).then(result => setTeamRole(result.role)).catch(() => { if (!controller.signal.aborted) setRoleError('No se pudieron comprobar los permisos de la cuenta.') })
     return () => controller.abort()
   }, [roleRetry])
+  useEffect(() => {
+    if (teamRole === 'employee' && (section === 'qr' || section === 'equipo')) setSection('carta')
+  }, [teamRole, section])
   const [editor, setEditor] = useState<Editor>(null)
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget>(null)
   const [name, setName] = useState('')
@@ -56,18 +98,51 @@ export default function Dashboard({ user }: { user: { id: string; name: string; 
   const [image, setImage] = useState('')
   const [photoFile, setPhotoFile] = useState<File | null>(null)
   const selected = categories.find(category => category.id === selectedId)
-  const selectedIndex = categories.findIndex(category => category.id === selectedId)
+  const products = productCache[selectedId] ?? []
+  const visibleCount = visibleCounts[selectedId] ?? 10
   async function refreshMenu(signal?: AbortSignal) {
-    const result = await menuApi.admin(signal)
+    const result = await menuApi.adminCategories(signal)
     setCategories(result)
     setSelectedId(current => result.some(category => category.id === current) ? current : result[0]?.id ?? '')
     setMenuError('')
   }
   useEffect(() => {
+    if (!visited.has('carta')) return
     const controller = new AbortController()
     refreshMenu(controller.signal).catch(error => { if (!controller.signal.aborted) setMenuError(error instanceof Error ? error.message : 'No se pudo cargar la carta.') }).finally(() => { if (!controller.signal.aborted) setMenuLoading(false) })
     return () => controller.abort()
-  }, [])
+  }, [visited.has('carta')])
+  useEffect(() => {
+    if (!selectedId || productCache[selectedId]) { setProductsLoading(false); setProductsError(''); return }
+    const controller = new AbortController()
+    const pages = Math.max(1, Math.ceil((visibleCounts[selectedId] ?? 10) / 10))
+    setProductsLoading(true); setProductsError('')
+    Promise.all(Array.from({ length: pages }, (_, index) => menuApi.adminProducts(selectedId, index * 10, controller.signal)))
+      .then(results => { if (!controller.signal.aborted) setProductCache(current => ({ ...current, [selectedId]: results.flat() })) })
+      .catch(error => { if (!controller.signal.aborted) setProductsError(error instanceof Error ? error.message : 'No se pudieron cargar los productos.') })
+      .finally(() => { if (!controller.signal.aborted) setProductsLoading(false) })
+    return () => controller.abort()
+  }, [selectedId, productsVersion])
+  useEffect(() => () => { moreControllerRef.current?.abort(); moreControllerRef.current = null }, [selectedId, productsVersion])
+  async function showMore() {
+    if (!selected || productsLoading) return
+    if (products.length > visibleCount) { setVisibleCounts(current => ({ ...current, [selected.id]: visibleCount + 10 })); return }
+    const categoryId = selected.id
+    const version = versionRef.current
+    const controller = new AbortController()
+    moreControllerRef.current = controller
+    setProductsLoading(true); setProductsError('')
+    try {
+      const next = await menuApi.adminProducts(categoryId, products.length, controller.signal)
+      if (controller.signal.aborted || version !== versionRef.current) return
+      setProductCache(current => ({ ...current, [categoryId]: [...(current[categoryId] ?? []), ...next] }))
+      setVisibleCounts(current => ({ ...current, [categoryId]: visibleCount + 10 }))
+    } catch (error) { if (!controller.signal.aborted && version === versionRef.current && selectedIdRef.current === categoryId) setProductsError(error instanceof Error ? error.message : 'No se pudieron cargar más productos.') }
+    finally {
+      if (moreControllerRef.current === controller) moreControllerRef.current = null
+      if (!controller.signal.aborted && version === versionRef.current && selectedIdRef.current === categoryId) setProductsLoading(false)
+    }
+  }
   async function mutate<T>(action: () => Promise<T>, onSuccess?: (result: T) => void) {
     if (pendingRef.current) return
     pendingRef.current = true
@@ -80,15 +155,18 @@ export default function Dashboard({ user }: { user: { id: string; name: string; 
       saved = true
       onSuccess?.(result)
       await refreshMenu()
+      versionRef.current++
+      setProductCache({})
+      setProductsVersion(versionRef.current)
     } catch (error) {
       setActionError(saved ? 'El cambio se guardó, pero no se pudo actualizar la lista. Recargá la página.' : error instanceof Error ? error.message : 'No se pudo guardar el cambio.')
     } finally { pendingRef.current = false; setPending(false) }
   }
   function openEditor(next: Exclude<Editor, null>) {
     if (next.kind === 'product' && !selected) return
-    const item = next.kind === 'product' ? selected?.items.find(product => product.id === next.id) : undefined
+    const item = next.kind === 'product' ? products.find(product => product.id === next.id) : undefined
     setActionError('')
-    setName(next.kind === 'category' && next.id ? selected?.name ?? '' : item?.name ?? '')
+    setName(next.kind === 'category' && next.id ? categories.find(category => category.id === next.id)?.name ?? '' : item?.name ?? '')
     setDescription(item?.description ?? '')
     setPrice(item ? String(item.priceCents / 100) : '')
     setImage(item?.image ?? '')
@@ -101,7 +179,7 @@ export default function Dashboard({ user }: { user: { id: string; name: string; 
   }
   function deleteItem() {
     if (!deleteTarget) return
-    void mutate(() => deleteTarget.kind === 'category' ? menuApi.deleteCategory(deleteTarget.id, deleteTarget.ids) : menuApi.deleteProduct(deleteTarget.id), result => {
+    void mutate(() => deleteTarget.kind === 'category' ? menuApi.deleteCategoryRevision(deleteTarget.id, deleteTarget.revision) : menuApi.deleteProduct(deleteTarget.id), result => {
       setDeleteTarget(null)
       setActionNotice(result.cleanupPending ? 'La eliminación de las fotos está pendiente y se reintentará automáticamente.' : 'Eliminación completada.')
     })
@@ -128,26 +206,42 @@ export default function Dashboard({ user }: { user: { id: string; name: string; 
       if (photo) { setImage(photo.url); setPhotoFile(null) }
       const product = { name: name.trim(), description: description.trim(), priceCents, image: photo?.url ?? (image.trim() || null) }
       return editor.id ? menuApi.updateProduct(editor.id, product) : menuApi.createProduct(selected.id, product)
-    }, () => setEditor(null))
+    }, result => {
+      setEditor(null)
+      if ('cleanupPending' in result && result.cleanupPending) setActionNotice('La eliminación de la foto anterior está pendiente y se reintentará automáticamente.')
+    })
   }
   return <div className="admin-shell">
     <aside className="admin-sidebar"><DropdownMenu.Root modal={false}><DropdownMenu.Trigger className="account-trigger" aria-label="Abrir menú de cuenta"><span className="account-avatar"><UserRound size={17}/></span><span className="account-trigger-name">Mi cuenta</span><ChevronDown size={15}/></DropdownMenu.Trigger><DropdownMenu.Portal><DropdownMenu.Content className="account-menu" sideOffset={8} align="end"><div className="account-menu-heading"><strong>{user.name}</strong><span>{user.email}</span></div><DropdownMenu.Separator className="account-separator"/><DropdownMenu.Item className="account-menu-item" onSelect={() => setSection('configuracion')}><UserRound size={16}/> Mi perfil</DropdownMenu.Item><DropdownMenu.Item className="account-menu-item" onSelect={() => setSection('configuracion')}><Settings size={16}/> Configuración</DropdownMenu.Item><DropdownMenu.Separator className="account-separator"/><DropdownMenu.Item className="account-menu-item" disabled={signingOut} onSelect={() => { void signOut() }}><LogOut size={16}/> {signingOut ? 'Cerrando sesión…' : 'Cerrar sesión'}</DropdownMenu.Item></DropdownMenu.Content></DropdownMenu.Portal></DropdownMenu.Root><p className="admin-sidebar-label">GESTIÓN</p><nav aria-label="Secciones del panel"><button className={section === 'carta' ? 'active' : ''} onClick={() => setSection('carta')}><LayoutList size={18}/> Carta digital</button>{teamRole === 'owner' && <><button className={section === 'qr' ? 'active' : ''} onClick={() => setSection('qr')}><QrCode size={18}/> Códigos QR</button><button className={section === 'equipo' ? 'active' : ''} onClick={() => setSection('equipo')}><UsersRound size={18}/> Equipo</button></>}<button className={section === 'configuracion' ? 'active' : ''} onClick={() => setSection('configuracion')}><Settings size={18}/> Configuración</button></nav><a className="admin-return" href="/"><ArrowLeft size={16}/> Volver a la carta</a></aside>
-    <main className="admin-main"><header className="admin-top"><span>Sistema de gestión</span><div className="admin-top-actions"><a href="/" target="_blank" rel="noopener noreferrer">Ver carta <ExternalLink size={15}/></a></div></header><div className="admin-content">{signOutError && <div className="form-message" role="alert">{signOutError}</div>}{roleError && <div className="form-message" role="alert">{roleError} <button className="admin-secondary" onClick={() => setRoleRetry(value => value + 1)}>Reintentar</button></div>}{!editor && !deleteTarget && actionError && <p className="form-message" role="alert">{actionError}</p>}{section === 'carta' && !editor && !deleteTarget && actionNotice && <p className="settings-message" role="status">{actionNotice}</p>}
-    {section === 'carta' ? <>
-      <div className="admin-page-heading"><div><h1>Carta digital</h1><p>Organizá las categorías y los productos de tu carta.</p></div><button className="admin-primary" disabled={pending || !selected} onClick={() => openEditor({ kind: 'product' })}><Plus size={17}/> Nuevo producto</button></div>
+    <main className="admin-main"><header className="admin-top"><div className="admin-top-actions"><a href="/" target="_blank" rel="noopener noreferrer">Ver carta <ExternalLink size={15}/></a></div></header><div className="admin-content">{signOutError && <div className="form-message" role="alert">{signOutError}</div>}{roleError && <div className="form-message" role="alert">{roleError} <button className="admin-secondary" onClick={() => setRoleRetry(value => value + 1)}>Reintentar</button></div>}{!editor && !deleteTarget && actionError && <p className="form-message" role="alert">{actionError}</p>}{section === 'carta' && !editor && !deleteTarget && actionNotice && <p className="settings-message" role="status">{actionNotice}</p>}
+    {visited.has('carta') && <div hidden={section !== 'carta'}>
+      <div className="admin-page-heading"><div><h1>Carta digital</h1><p>Organizá las categorías y los productos de tu carta.</p></div></div>
       {menuLoading ? <p className="admin-loading" role="status">Cargando la carta…</p> : menuError ? <div className="admin-loading" role="alert">{menuError} <button className="admin-secondary" onClick={() => { setMenuLoading(true); refreshMenu().catch(error => setMenuError(error instanceof Error ? error.message : 'No se pudo cargar la carta.')).finally(() => setMenuLoading(false)) }}>Reintentar</button></div> : <div className="admin-menu-layout">
         <section className="admin-categories" aria-labelledby="categories-title">
-          <div className="admin-section-heading"><div><h2 id="categories-title">Categorías</h2><p>Elegí una categoría para ver sus productos.</p></div><button className="admin-secondary" disabled={pending} onClick={() => openEditor({ kind: 'category' })}><Plus size={16}/> Nueva categoría</button></div>
-          <div className="admin-category-list">{categories.map(category => <button key={category.id} className={category.id === selectedId ? 'selected' : ''} aria-pressed={category.id === selectedId} onClick={() => setSelectedId(category.id)}><span>{category.name}</span>{category.favorite && <Star size={13} fill="currentColor" aria-label="Destacada"/>}<span>{category.items.length}</span></button>)}</div>
-          {selected && <div className="category-toolbar"><div className="category-selection"><span>Categoría seleccionada</span><strong>{selected.name}</strong></div><div className="category-toolbar-actions"><div className="order-group" role="group" aria-label="Orden de la categoría"><button className="admin-icon" title="Subir categoría" aria-label="Subir categoría" disabled={pending || selectedIndex === 0} onClick={() => { void mutate(() => menuApi.move('categories', selected.id, 'up')) }}><ArrowUp size={17}/></button><button className="admin-icon" title="Bajar categoría" aria-label="Bajar categoría" disabled={pending || selectedIndex === categories.length - 1} onClick={() => { void mutate(() => menuApi.move('categories', selected.id, 'down')) }}><ArrowDown size={17}/></button></div><button className={`admin-icon ${selected.favorite ? 'favorite' : ''}`} title={selected.favorite ? 'Quitar categoría de destacados' : 'Destacar categoría'} aria-label={selected.favorite ? 'Quitar categoría de destacados' : 'Destacar categoría'} aria-pressed={selected.favorite} disabled={pending} onClick={() => { void mutate(() => menuApi.updateCategory(selected.id, { favorite: !selected.favorite })) }}><Star size={17} fill={selected.favorite ? 'currentColor' : 'none'}/></button><button className="admin-secondary" aria-label="Editar categoría" disabled={pending} onClick={() => openEditor({ kind: 'category', id: selected.id })}>Editar</button><button className="admin-icon delete-icon" title="Eliminar categoría" aria-label="Eliminar categoría" disabled={pending} onClick={() => confirmDelete({ kind: 'category', id: selected.id, name: selected.name, ids: selected.items.map(item => item.id) })}><Trash2 size={17}/></button></div></div>}
+          <div className="admin-section-heading"><div><h2 id="categories-title">Categorías</h2><p>Elegí una para ver sus productos.</p></div><Button className="admin-primary category-create" disabled={pending} onClick={() => openEditor({ kind: 'category' })}><Plus size={17} aria-hidden="true"/> Nueva categoría</Button></div>
+          <div className="admin-category-list">{categories.map((category, index) => <div className={`category-row ${category.id === selectedId ? 'selected' : ''}`} key={category.id}>
+            <button className="category-select" aria-pressed={category.id === selectedId} onClick={() => setSelectedId(category.id)}><span>{category.name}</span>{category.favorite && <Star className="compact-favorite" size={14} fill="currentColor" aria-hidden="true"/>}<span>{category.productCount}</span></button>
+            <ItemActions name={`categoría ${category.name}`} pending={pending} first={index === 0} last={index === categories.length - 1} favorite={category.favorite} onMove={direction => { void mutate(() => menuApi.move('categories', category.id, direction)) }} onFavorite={() => { void mutate(() => menuApi.updateCategory(category.id, { favorite: !category.favorite })) }} onEdit={() => openEditor({ kind: 'category', id: category.id })} onDelete={() => confirmDelete({ kind: 'category', id: category.id, name: category.name, count: category.productCount, revision: category.revision })}/>
+            <div className="category-row-actions" role="group" aria-label={`Acciones de ${category.name}`}>
+              <div className="order-group" role="group" aria-label={`Orden de ${category.name}`}><button className="admin-icon" title="Subir categoría" aria-label={`Subir categoría ${category.name}`} disabled={pending || index === 0} onClick={() => { void mutate(() => menuApi.move('categories', category.id, 'up')) }}><ArrowUp size={17}/></button><button className="admin-icon" title="Bajar categoría" aria-label={`Bajar categoría ${category.name}`} disabled={pending || index === categories.length - 1} onClick={() => { void mutate(() => menuApi.move('categories', category.id, 'down')) }}><ArrowDown size={17}/></button></div>
+              <button className={`admin-icon ${category.favorite ? 'favorite' : ''}`} title={category.favorite ? 'Quitar de destacados' : 'Destacar'} aria-label={`${category.favorite ? 'Quitar de destacados' : 'Destacar'} categoría ${category.name}`} aria-pressed={category.favorite} disabled={pending} onClick={() => { void mutate(() => menuApi.updateCategory(category.id, { favorite: !category.favorite })) }}><Star size={17} fill={category.favorite ? 'currentColor' : 'none'}/></button>
+              <button className="admin-icon" title="Editar categoría" aria-label={`Editar categoría ${category.name}`} disabled={pending} onClick={() => openEditor({ kind: 'category', id: category.id })}><Pencil size={17} aria-hidden="true"/></button>
+              <button className="admin-icon delete-icon" title="Eliminar categoría" aria-label={`Eliminar categoría ${category.name}`} disabled={pending} onClick={() => confirmDelete({ kind: 'category', id: category.id, name: category.name, count: category.productCount, revision: category.revision })}><Trash2 size={17}/></button>
+            </div>
+          </div>)}</div>
         </section>
-        {selected ? <section className="admin-products" aria-labelledby="products-title"><div className="admin-products-head"><div><h2 id="products-title">Productos de {selected.name}</h2><p>{selected.items.length} {selected.items.length === 1 ? 'producto' : 'productos'}</p></div></div>
-          {selected.items.length ? <div className="admin-list"><div className="admin-list-heading" aria-hidden="true"><span>Producto</span><span>Precio</span><span>Acciones</span></div>{selected.items.map((item, index) => <article className="admin-row" key={item.id}><div className="admin-product-info"><div className="admin-product-photo"><span>Sin foto</span>{item.image && <img src={thumbnailUrl(item.image)} alt="" loading="lazy" onLoad={event => { event.currentTarget.hidden = false }} onError={event => { event.currentTarget.hidden = true }}/>}</div><div className="admin-row-copy"><h3>{item.name}</h3><p>{item.description || 'Sin descripción'}</p></div></div><strong className="admin-price">{formatPrice(item.priceCents)}</strong><div className="admin-actions"><div className="order-group" role="group" aria-label={`Orden de ${item.name}`}><button className="admin-icon" title={`Subir ${item.name}`} aria-label={`Subir ${item.name}`} disabled={pending || index === 0} onClick={() => { void mutate(() => menuApi.move('products', item.id, 'up')) }}><ArrowUp size={17}/></button><button className="admin-icon" title={`Bajar ${item.name}`} aria-label={`Bajar ${item.name}`} disabled={pending || index === selected.items.length - 1} onClick={() => { void mutate(() => menuApi.move('products', item.id, 'down')) }}><ArrowDown size={17}/></button></div><button className={`admin-icon ${item.favorite ? 'favorite' : ''}`} title={`${item.favorite ? 'Quitar de destacados' : 'Destacar'} ${item.name}`} aria-label={`${item.favorite ? 'Quitar de destacados' : 'Destacar'} ${item.name}`} aria-pressed={item.favorite} disabled={pending} onClick={() => { void mutate(() => menuApi.updateProduct(item.id, { favorite: !item.favorite })) }}><Star size={17} fill={item.favorite ? 'currentColor' : 'none'}/></button><button className="admin-secondary" disabled={pending} onClick={() => openEditor({ kind: 'product', id: item.id })}>Editar</button><button className="admin-icon delete-icon" title={`Eliminar ${item.name}`} aria-label={`Eliminar ${item.name}`} disabled={pending} onClick={() => confirmDelete({ kind: 'product', id: item.id, name: item.name })}><Trash2 size={17}/></button></div></article>)}</div> : <p className="admin-empty">Esta categoría todavía no tiene productos.</p>}
-        </section> : <section className="admin-products"><p className="admin-empty">Creá una categoría para agregar productos.</p></section>}
+        {selected ? <section className="admin-products" aria-labelledby="products-title"><div className="admin-products-head"><div><h2 id="products-title">Productos de {selected.name}</h2><p>{selected.productCount} {selected.productCount === 1 ? 'producto' : 'productos'}</p></div><Button className="admin-primary" disabled={pending} onClick={() => openEditor({ kind: 'product' })}><Plus size={17} aria-hidden="true"/> Nuevo producto</Button></div>
+          {productsLoading && !productCache[selectedId] ? <p className="admin-loading" role="status">Cargando productos…</p> : productsError && !productCache[selectedId] ? <div className="admin-loading" role="alert">{productsError} <Button variant="outline" className="admin-secondary" onClick={() => { versionRef.current++; setProductsVersion(versionRef.current) }}>Reintentar</Button></div> : products.length ? <><div className="admin-list"><div className="admin-list-heading" aria-hidden="true"><span>Producto</span><span>Precio</span><span>Acciones</span></div>{products.slice(0, visibleCount).map((item, index) => <article className="admin-row" key={item.id}><div className="admin-product-info"><div className="admin-product-photo"><span>Sin foto</span>{item.image && <img src={thumbnailUrl(item.image)} alt="" loading="lazy" onLoad={event => { event.currentTarget.hidden = false }} onError={event => { event.currentTarget.hidden = true }}/>}</div><div className="admin-row-copy"><h3>{item.name}{item.favorite && <Star className="compact-favorite" size={14} fill="currentColor" aria-hidden="true"/>}</h3><p>{item.description || 'Sin descripción'}</p></div></div><strong className="admin-price">{formatPrice(item.priceCents)}</strong><ItemActions name={`producto ${item.name}`} pending={pending} first={index === 0} last={index === selected.productCount - 1} favorite={item.favorite} onMove={direction => { void mutate(() => menuApi.move('products', item.id, direction)) }} onFavorite={() => { void mutate(() => menuApi.updateProduct(item.id, { favorite: !item.favorite })) }} onEdit={() => openEditor({ kind: 'product', id: item.id })} onDelete={() => confirmDelete({ kind: 'product', id: item.id, name: item.name })}/><div className="admin-actions" role="group" aria-label={`Acciones de ${item.name}`}><div className="order-group" role="group" aria-label={`Orden de ${item.name}`}><button className="admin-icon" title={`Subir ${item.name}`} aria-label={`Subir ${item.name}`} disabled={pending || index === 0} onClick={() => { void mutate(() => menuApi.move('products', item.id, 'up')) }}><ArrowUp size={17}/></button><button className="admin-icon" title={`Bajar ${item.name}`} aria-label={`Bajar ${item.name}`} disabled={pending || index === selected.productCount - 1} onClick={() => { void mutate(() => menuApi.move('products', item.id, 'down')) }}><ArrowDown size={17}/></button></div><button className={`admin-icon ${item.favorite ? 'favorite' : ''}`} title={`${item.favorite ? 'Quitar de destacados' : 'Destacar'} ${item.name}`} aria-label={`${item.favorite ? 'Quitar de destacados' : 'Destacar'} ${item.name}`} aria-pressed={item.favorite} disabled={pending} onClick={() => { void mutate(() => menuApi.updateProduct(item.id, { favorite: !item.favorite })) }}><Star size={17} fill={item.favorite ? 'currentColor' : 'none'}/></button><button className="admin-secondary" title={`Editar ${item.name}`} disabled={pending} onClick={() => openEditor({ kind: 'product', id: item.id })}><Pencil size={15} aria-hidden="true"/> Editar</button><button className="admin-icon delete-icon" title={`Eliminar ${item.name}`} aria-label={`Eliminar ${item.name}`} disabled={pending} onClick={() => confirmDelete({ kind: 'product', id: item.id, name: item.name })}><Trash2 size={17}/></button></div></article>)}</div>{productsError && <p className="form-message" role="alert">{productsError}</p>}{(visibleCount < selected.productCount || visibleCount > 10) && <div className="product-pagination">{visibleCount < selected.productCount && <Button variant="outline" className="admin-secondary" disabled={productsLoading || pending} onClick={() => { void showMore() }}>{productsLoading ? 'Cargando…' : 'Ver más'}</Button>}{visibleCount > 10 && <Button variant="ghost" className="admin-secondary" disabled={productsLoading || pending} onClick={() => setVisibleCounts(current => ({ ...current, [selectedId]: 10 }))}>Ver menos</Button>}<span>Mostrando {Math.min(visibleCount, products.length)} de {selected.productCount}</span></div>}</> : <div className="admin-empty product-empty"><strong>Todavía no hay productos</strong><p>Agregá el primero a esta categoría para que aparezca en la carta.</p></div>}
+        </section> : <section className="admin-products"><div className="admin-empty product-empty"><strong>Empezá por una categoría</strong><p>Creá una categoría para organizar los productos de tu carta.</p></div></section>}
       </div>}
-    </> : section === 'qr' && teamRole === 'owner' ? <QrSettings/> : section === 'equipo' && teamRole === 'owner' ? <TeamSettings userId={user.id}/> : <AccountSettings user={user} signingOut={signingOut} signOut={() => { void signOut() }}/> }
+    </div>}
+    <Suspense fallback={<p role="status">Cargando sección…</p>}>
+      {visited.has('qr') && teamRole === 'owner' && <div hidden={section !== 'qr'}><QrSettings/></div>}
+      {visited.has('equipo') && teamRole === 'owner' && <div hidden={section !== 'equipo'}><TeamSettings userId={user.id}/></div>}
+      {visited.has('configuracion') && <div hidden={section !== 'configuracion'}><AccountSettings user={user} signingOut={signingOut} signOut={() => { void signOut() }}/></div>}
+    </Suspense>
     </div></main>
-    <AlertDialog.Root open={deleteTarget !== null} onOpenChange={open => { if (!open && !pending) { setDeleteTarget(null); setActionError('') } }}><AlertDialog.Portal><AlertDialog.Overlay className="photo-overlay"/><AlertDialog.Content className="admin-dialog"><AlertDialog.Title className="delete-title">¿Eliminar {deleteTarget?.kind === 'category' ? 'categoría' : 'producto'}?</AlertDialog.Title><AlertDialog.Description className="delete-description">{deleteTarget?.kind === 'category' ? <>Se eliminará <strong>{deleteTarget.name}</strong>{deleteTarget.ids.length ? <> junto con {deleteTarget.ids.length} {deleteTarget.ids.length === 1 ? 'producto' : 'productos'}</> : null} de la carta. Sus fotos subidas también se eliminarán si no las usan otros productos. Esta acción no se puede deshacer.</> : <>Se eliminará <strong>{deleteTarget?.name}</strong> de la carta. Su foto subida también se eliminará si no la usan otros productos. Esta acción no se puede deshacer.</>}</AlertDialog.Description>{actionError && <p className="form-message" role="alert">{actionError}</p>}<div className="admin-dialog-actions"><AlertDialog.Cancel className="admin-secondary" disabled={pending}>Cancelar</AlertDialog.Cancel><button className="admin-danger" disabled={pending} onClick={deleteItem}>{pending ? 'Eliminando…' : 'Eliminar'}</button></div></AlertDialog.Content></AlertDialog.Portal></AlertDialog.Root>
-    <Dialog.Root open={editor !== null} onOpenChange={open => { if (!open) setEditor(null) }}><Dialog.Portal><Dialog.Overlay className="photo-overlay"/><Dialog.Content className="admin-dialog" aria-describedby={undefined}><div className="admin-dialog-heading"><Dialog.Title>{editor?.id ? 'Editar' : 'Agregar'} {editor?.kind === 'category' ? 'categoría' : 'producto'}</Dialog.Title><Dialog.Close className="admin-icon" aria-label="Cerrar"><X size={20}/></Dialog.Close></div><form onSubmit={save}><label htmlFor="edit-name">Nombre</label><input id="edit-name" required maxLength={100} value={name} onChange={e => setName(e.target.value)}/>{editor?.kind === 'product' && <><label htmlFor="edit-description">Descripción</label><textarea id="edit-description" maxLength={300} value={description} onChange={e => setDescription(e.target.value)}/><label htmlFor="edit-price">Precio</label><input id="edit-price" type="number" inputMode="decimal" required min="0" max="21474836.47" step="0.01" value={price} onChange={e => setPrice(e.target.value)} placeholder="0"/><label htmlFor="upload-image">Subir foto <span>(JPG, PNG o WebP; máximo 5 MB)</span></label><input id="upload-image" type="file" accept="image/jpeg,image/png,image/webp" onChange={e => setPhotoFile(e.target.files?.[0] ?? null)}/><label htmlFor="edit-image">URL de la foto <span>(opcional)</span></label><input id="edit-image" type="text" value={image} onChange={e => setImage(e.target.value)} placeholder="https://..."/></>}{actionError && <p className="form-message" role="alert">{actionError}</p>}<div className="admin-dialog-actions"><Dialog.Close className="admin-secondary" type="button">Cancelar</Dialog.Close><button className="admin-primary" type="submit" disabled={pending}>{pending ? 'Guardando…' : 'Guardar cambios'}</button></div></form></Dialog.Content></Dialog.Portal></Dialog.Root>
+    <AlertDialog.Root open={deleteTarget !== null} onOpenChange={open => { if (!open && !pending) { setDeleteTarget(null); setActionError('') } }}><AlertDialog.Portal><AlertDialog.Overlay className="photo-overlay"/><AlertDialog.Content className="admin-dialog"><AlertDialog.Title className="delete-title">¿Eliminar {deleteTarget?.kind === 'category' ? 'categoría' : 'producto'}?</AlertDialog.Title><AlertDialog.Description className="delete-description">{deleteTarget?.kind === 'category' ? <>Se eliminará <strong>{deleteTarget.name}</strong>{deleteTarget.count ? <> junto con {deleteTarget.count} {deleteTarget.count === 1 ? 'producto' : 'productos'}</> : null} de la carta. Sus fotos subidas también se eliminarán si no las usan otros productos. Esta acción no se puede deshacer.</> : <>Se eliminará <strong>{deleteTarget?.name}</strong> de la carta. Su foto subida también se eliminará si no la usan otros productos. Esta acción no se puede deshacer.</>}</AlertDialog.Description>{actionError && <p className="form-message" role="alert">{actionError}</p>}<div className="admin-dialog-actions"><AlertDialog.Cancel className="admin-secondary" disabled={pending}>Cancelar</AlertDialog.Cancel><button className="admin-danger" disabled={pending} onClick={deleteItem}>{pending ? 'Eliminando…' : 'Eliminar'}</button></div></AlertDialog.Content></AlertDialog.Portal></AlertDialog.Root>
+    <Dialog.Root open={editor !== null} onOpenChange={open => { if (!open) setEditor(null) }}><Dialog.Portal><Dialog.Overlay className="photo-overlay"/><Dialog.Content className="admin-dialog" aria-describedby={undefined}><div className="admin-dialog-heading"><Dialog.Title>{editor?.id ? 'Editar' : 'Agregar'} {editor?.kind === 'category' ? 'categoría' : 'producto'}</Dialog.Title><Dialog.Close className="admin-icon" aria-label="Cerrar"><X size={20}/></Dialog.Close></div><form onSubmit={save}><label htmlFor="edit-name">Nombre</label><input id="edit-name" placeholder={editor?.kind === 'category' ? 'Ej.: Bebidas frías' : 'Ej.: Copa de frutilla'} required maxLength={100} value={name} onChange={e => setName(e.target.value)}/>{editor?.kind === 'product' && <><label htmlFor="edit-description">Descripción</label><textarea id="edit-description" placeholder="Ej.: Helado de frutilla con salsa y crema." maxLength={300} value={description} onChange={e => setDescription(e.target.value)}/><label htmlFor="edit-price">Precio</label><input id="edit-price" type="number" inputMode="decimal" required min="0" max="21474836.47" step="0.01" value={price} onChange={e => setPrice(e.target.value)} placeholder="Ej.: 2500"/><label htmlFor="upload-image">Subir foto <span>(JPG, PNG o WebP; máximo 5 MB)</span></label><input id="upload-image" type="file" accept="image/jpeg,image/png,image/webp" onChange={e => setPhotoFile(e.target.files?.[0] ?? null)}/><label htmlFor="edit-image">URL de la foto <span>(opcional)</span></label><input id="edit-image" type="text" value={image} onChange={e => setImage(e.target.value)} placeholder="https://example.com/foto.webp"/></>}{actionError && <p className="form-message" role="alert">{actionError}</p>}<div className="admin-dialog-actions"><Dialog.Close className="admin-secondary" type="button">Cancelar</Dialog.Close><button className="admin-primary" type="submit" disabled={pending}>{pending ? 'Guardando…' : 'Guardar cambios'}</button></div></form></Dialog.Content></Dialog.Portal></Dialog.Root>
   </div>
 }

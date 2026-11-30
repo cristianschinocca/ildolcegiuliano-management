@@ -95,6 +95,16 @@ export async function migrateMenu() {
       await client.query('CREATE TABLE photo_deletion_queue (storage_key text PRIMARY KEY, created_at timestamptz NOT NULL DEFAULT now())')
       await client.query('INSERT INTO menu_schema_migrations (version) VALUES ($1)', [7])
     }
+    const appliedV8 = await client.query('SELECT 1 FROM menu_schema_migrations WHERE version = $1', [8])
+    if (!appliedV8.rowCount) {
+      await client.query('ALTER TABLE menu_photos ADD COLUMN staged_until timestamptz')
+      await client.query('INSERT INTO menu_schema_migrations (version) VALUES ($1)', [8])
+    }
+    const appliedV9 = await client.query('SELECT 1 FROM menu_schema_migrations WHERE version = $1', [9])
+    if (!appliedV9.rowCount && sessionTable.rows[0].table_name) {
+      await client.query(`UPDATE "session" SET "expiresAt" = LEAST("expiresAt", "updatedAt" + interval '1 day')`)
+      await client.query('INSERT INTO menu_schema_migrations (version) VALUES ($1)', [9])
+    }
     await client.query('COMMIT')
   } catch (error) {
     await client.query('ROLLBACK')

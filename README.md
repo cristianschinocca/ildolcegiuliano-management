@@ -37,6 +37,10 @@ Para activar Bunny Storage, configurá `BUNNY_STORAGE_ZONE`, `BUNNY_STORAGE_PASS
 
 Las fotos nuevas se convierten a WebP (máximo 1600 px) y se guarda una miniatura de hasta 320 px para los listados. Las fotos anteriores siguen disponibles y no se modifican automáticamente. Las URL externas no se procesan. La carta y el listado del panel usan revalidación HTTP y una caché de cinco segundos por instancia que se invalida al guardar cambios; en un despliegue con varias instancias, otra instancia puede tardar hasta cinco segundos en reflejarlos. Los datos de cuenta y el QR de Wi-Fi no se guardan en esa caché. Los archivos de la aplicación con nombres versionados se cachean en producción.
 
+El panel carga cada sección al abrirla y mantiene sus datos en memoria al cambiar entre secciones. Al recargar, vuelve a la última sección de la pestaña y consulta sus datos; las secciones de equipo y Wi-Fi no se guardan en almacenamiento persistente. Recargá para ver los cambios realizados desde otro dispositivo.
+
+En la administración de la carta se consultan los productos de la categoría seleccionada de a diez. Las páginas ya abiertas se conservan en memoria y se invalidan al guardar cambios; «Ver menos» solo reduce lo que se muestra.
+
 Al eliminar un producto o categoría se eliminan también sus fotos subidas que no se compartan con otros productos. Las imágenes alojadas en URL externas no se pueden borrar desde el sistema. Si Bunny no responde, la eliminación queda pendiente y se reintenta automáticamente mientras el servidor esté en ejecución.
 
 Las migraciones de la carta se aplican automáticamente cuando arranca el contenedor de la aplicación.
@@ -50,3 +54,24 @@ Con los servicios en ejecución y Node.js y pnpm instalados localmente, exportá
 Con PostgreSQL local activo y Chromium instalado, `pnpm test:menu` verifica la API y el flujo completo de la carta en un esquema temporal aislado, que se elimina al finalizar. `pnpm test:sessions` verifica el límite de sesiones en otro esquema aislado; `pnpm test:cache` comprueba la invalidación de la caché y `pnpm test:bunny` prueba Bunny Storage con un servidor local simulado, sin usar una Storage Zone real.
 
 `pnpm build` verifica TypeScript y genera la aplicación y el servidor. En producción, `APP_ORIGIN` debe usar HTTPS y `pnpm start` sirve la aplicación y la API desde el mismo origen. Si se usa un proxy inverso, configurá `TRUST_PROXY_HOPS` únicamente con la cantidad de proxies confiables de la infraestructura. El límite de intentos usa memoria local: para múltiples instancias se necesita un almacén compartido.
+
+### Recuperación de contraseña y sesiones
+
+Para habilitar la recuperación por correo configurá `RESEND_API_KEY` y `RESEND_FROM_EMAIL` en el entorno del servidor. El remitente debe pertenecer a un dominio verificado en Resend. Configurá también `APP_ORIGIN` con la dirección HTTPS pública definitiva: los enlaces de recuperación usan ese origen, duran una hora y solo funcionan una vez. Sin ambas variables, la opción de recuperación permanece deshabilitada. No compartas la clave de Resend ni la subas al repositorio. Al recuperar o cambiar la contraseña se cierran las demás sesiones. En Configuración se pueden cerrar las sesiones propias de otros dispositivos; el dueño también puede cerrar las sesiones de un integrante desde Equipo.
+
+`pnpm test:recovery` verifica el flujo con un servidor de correo simulado, sin enviar mensajes reales.
+
+Las sesiones vencen después de 24 horas sin actividad; al usar el panel, la sesión y su cookie se renuevan. Las sesiones vencidas no ocupan uno de los seis lugares disponibles. La migración también aplica este plazo a las sesiones existentes.
+
+### Imagen para producción y respaldos
+
+`docker build -f Dockerfile.production -t il-dolce:production .` prepara una imagen de producción. Antes de arrancarla se deben configurar las variables de entorno, PostgreSQL, HTTPS y el proxy; ejecutá las migraciones con `node dist-server/migrate.js` desde la imagen antes de iniciar la versión nueva. La imagen no incluye `.env`. No publiques los puertos de PostgreSQL ni de la aplicación directamente en internet; usá un proxy HTTPS. Ajustá `TRUST_PROXY_HOPS` a la infraestructura real.
+
+Para generar manualmente una copia de PostgreSQL del entorno Docker local, desde la raíz del proyecto:
+
+```sh
+umask 077
+docker compose exec -T postgres pg_dump -U ildolce -d ildolcegiuliano -Fc > respaldo-postgres.dump
+```
+
+La copia contiene datos privados: cifrala antes de sacarla del servidor y comprobá su restauración en una base aislada con `pg_restore`. Para un respaldo completo también se necesitan todos los archivos de Bunny Storage y una copia segura y separada de `BETTER_AUTH_SECRET`. Conservá el archivo de respaldo fuera del repositorio. La exportación anterior no incluye las fotos guardadas en Bunny; tampoco configura backups automáticos ni una conexión a HostGator, cuyo acceso todavía debe definirse.

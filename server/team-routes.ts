@@ -13,7 +13,8 @@ export const teamRoutes = Router()
 teamRoutes.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next() })
 teamRoutes.use(async (req, res, next) => {
   if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.get('Origin') !== config.origin) return res.status(403).json({ error: 'Origen no permitido.' })
-  const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) })
+  const { response: session, headers } = await auth.api.getSession({ headers: fromNodeHeaders(req.headers), returnHeaders: true })
+  for (const cookie of headers.getSetCookie()) res.append('Set-Cookie', cookie)
   if (!session) return res.status(401).json({ error: 'Iniciá sesión para continuar.' })
   const result = await pool.query('SELECT team_role FROM "user" WHERE id = $1', [session.user.id])
   if (!result.rowCount) return res.status(401).json({ error: 'La cuenta no está disponible.' })
@@ -69,6 +70,22 @@ teamRoutes.patch('/:id', async (req, res) => {
     await client.query('COMMIT')
     if (!result.rowCount) return res.status(404).json({ error: 'Integrante no encontrado.' })
     return res.json(result.rows[0])
+  } catch (error) { await client.query('ROLLBACK'); throw error } finally { client.release() }
+})
+teamRoutes.post('/:id/revoke-sessions', async (req, res) => {
+  if (!req.params.id || req.params.id.length > 128 || req.params.id === res.locals.userId) return res.status(400).json({ error: 'Seleccioná otra cuenta del equipo.' })
+  const client = await pool.connect()
+  try {
+    await client.query('BEGIN')
+    const lock = await client.query('SELECT pg_try_advisory_xact_lock($1) AS locked', [94721003])
+    if (!lock.rows[0].locked) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'Hay otra modificación en curso. Intentá nuevamente.' }) }
+    const actor = await client.query('SELECT team_role FROM "user" WHERE id = $1', [res.locals.userId])
+    if (actor.rows[0]?.team_role !== 'owner') { await client.query('ROLLBACK'); return res.status(403).json({ error: 'Solo el dueño puede administrar el equipo.' }) }
+    const target = await client.query('SELECT id FROM "user" WHERE id = $1', [req.params.id])
+    if (!target.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Integrante no encontrado.' }) }
+    const removed = await client.query('DELETE FROM "session" WHERE "userId" = $1', [req.params.id])
+    await client.query('COMMIT')
+    return res.json({ count: removed.rowCount })
   } catch (error) { await client.query('ROLLBACK'); throw error } finally { client.release() }
 })
 teamRoutes.delete('/:id', async (req, res) => {

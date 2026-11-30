@@ -9,3 +9,4 @@ dist-server
 .playwright-mcp
 playwright-report
 test-results
+*.dump

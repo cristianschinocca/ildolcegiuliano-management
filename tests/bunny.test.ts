@@ -115,6 +115,16 @@ test('sube imágenes comprimidas a un Bunny Storage simulado y conserva las foto
     const createProduct = (name: string, image = photoUrl) => jsonRequest('/api/admin/menu/products', 'POST', { categoryId: category.id, name, description: '', priceCents: 100, image })
     const firstProduct = await (await createProduct('Primero')).json() as { id: string }
     const secondProduct = await (await createProduct('Segundo', `${process.env.APP_ORIGIN}${photoUrl}?version=1`)).json() as { id: string }
+    assert.equal((await pool.query('SELECT staged_until FROM menu_photos WHERE id = $1', [photoId])).rows[0].staged_until, null)
+    const newPhoto = await (await upload()).json() as { url: string }
+    assert.equal(objects.size, 4)
+    const replacement = await jsonRequest(`/api/admin/menu/products/${firstProduct.id}`, 'PATCH', { image: newPhoto.url })
+    assert.equal(replacement.status, 200)
+    assert.equal(objects.size, 4)
+    const clearPhoto = await jsonRequest(`/api/admin/menu/products/${firstProduct.id}`, 'PATCH', { image: null })
+    assert.equal(clearPhoto.status, 200)
+    assert.equal(objects.size, 2)
+    assert.equal((await fetch(`${base}${newPhoto.url}`)).status, 404)
     const firstDelete = await jsonRequest(`/api/admin/menu/products/${firstProduct.id}`, 'DELETE')
     assert.deepEqual(await firstDelete.json(), { cleanupPending: false })
     assert.equal(objects.size, 2)
@@ -151,7 +161,15 @@ test('sube imágenes comprimidas a un Bunny Storage simulado y conserva las foto
     const failure = await upload()
     assert.equal(failure.status, 500)
     assert.equal(objects.size, 0)
+    const { expireStagedPhotos } = await import('../server/photo-cleanup.js')
+    await expireStagedPhotos()
     assert.equal((await pool.query('SELECT count(*)::int AS count FROM menu_photos')).rows[0].count, 0)
+    failThumbnail = false
+    const orphan = await (await upload()).json() as { url: string }
+    await pool.query(`UPDATE menu_photos SET staged_until = now() - interval '1 second' WHERE id = $1`, [orphan.url.split('/').at(-1)])
+    await expireStagedPhotos()
+    assert.equal((await fetch(`${base}${orphan.url}`)).status, 404)
+    assert.equal(objects.size, 0)
     const oldId = randomUUID()
     await pool.query('INSERT INTO menu_photos (id, content_type, data) VALUES ($1,$2,$3)', [oldId, 'image/jpeg', input])
     const oldPhoto = await fetch(`${base}/api/menu/photos/${oldId}?size=thumb`)

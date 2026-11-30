@@ -9,6 +9,7 @@ import { formatPrice, menuApi, thumbnailUrl } from './lib/menu-api'
 import type { MenuCategory, MenuProduct } from './lib/menu-api'
 import { Button } from './components/ui/button'
 import { authClient } from './lib/auth-client'
+import PasswordRecovery from './PasswordRecovery'
 import localIlustrativo from './assets/local-ilustrativo.webp'
 import logoMenu from './assets/logo-menu.webp'
 import './style.css'
@@ -79,6 +80,12 @@ function LoginPage() {
   const [visible, setVisible] = useState(false)
   const [message, setMessage] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [canRecover, setCanRecover] = useState(false)
+  useEffect(() => {
+    const controller = new AbortController()
+    fetch('/api/auth/recovery-status', { signal: controller.signal }).then(response => response.ok ? response.json() : null).then(result => { if (result?.available) setCanRecover(true) }).catch(() => {})
+    return () => controller.abort()
+  }, [])
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -116,7 +123,7 @@ function LoginPage() {
             {message && <p className="form-message" role="alert">{message}</p>}
             <Button className="submit-button" type="submit" disabled={isSubmitting}>{isSubmitting ? 'Ingresando…' : 'Ingresar al sistema'} <ArrowRight size={17} aria-hidden="true"/></Button>
           </form>
-          <p className="login-help">¿Necesitás ayuda para ingresar?<br/><span>Contactá al administrador del establecimiento.</span></p>
+          <p className="login-help">{canRecover ? <a href="/recuperar">¿Olvidaste tu contraseña?</a> : <>¿Necesitás ayuda para ingresar?<br/><span>Contactá al administrador del establecimiento.</span></>}</p>
         </div>
       </m.section>
     </div>
@@ -139,4 +146,4 @@ function ProtectedDashboard() {
   return <Suspense fallback={<main className="session-state" role="status">Cargando el panel…</main>}><Dashboard user={session.user}/></Suspense>
 }
 
-createRoot(document.getElementById('root')!).render(<LazyMotion features={domAnimation} strict><MotionConfig reducedMotion="user">{location.pathname === '/dashboard' ? <ProtectedDashboard/> : location.pathname === '/login' ? <LoginPage/> : <MenuPage/>}</MotionConfig></LazyMotion>)
+createRoot(document.getElementById('root')!).render(<LazyMotion features={domAnimation} strict><MotionConfig reducedMotion="user">{location.pathname === '/dashboard' ? <ProtectedDashboard/> : location.pathname === '/login' ? <LoginPage/> : location.pathname === '/recuperar' ? <PasswordRecovery reset={false}/> : location.pathname === '/restablecer' ? <PasswordRecovery reset/> : <MenuPage/>}</MotionConfig></LazyMotion>)
