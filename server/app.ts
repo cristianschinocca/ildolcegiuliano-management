@@ -42,6 +42,7 @@ export function createApp() {
   const proxyHops = Number(process.env.TRUST_PROXY_HOPS ?? 0)
   if (!Number.isInteger(proxyHops) || proxyHops < 0) throw new Error('TRUST_PROXY_HOPS debe ser un número entero no negativo')
   if (proxyHops) app.set('trust proxy', proxyHops)
+  app.use('/api/auth', (_request, response, next) => { response.set('Cache-Control', 'no-store'); next() })
   app.use('/api/auth/sign-in/email', rateLimit({ windowMs: 60_000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false, message: { message: 'Demasiados intentos. Intentá nuevamente más tarde.' } }))
   app.use('/api/auth/change-password', rateLimit({ windowMs: 60_000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false, message: { message: 'Demasiados intentos. Intentá nuevamente más tarde.' } }))
   app.use('/api/auth/request-password-reset', rateLimit({ windowMs: 60_000, limit: 5, standardHeaders: 'draft-8', legacyHeaders: false, message: { message: 'Demasiados intentos. Intentá nuevamente más tarde.' } }))

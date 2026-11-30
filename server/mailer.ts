@@ -13,5 +13,8 @@ export async function sendPasswordReset(to: string, url: string) {
     body: JSON.stringify({ from, to: [to], subject: 'Recuperar acceso a Il Dolce Giuliano', text: `Recibimos una solicitud para cambiar tu contraseña.\n\nAbrí este enlace para continuar:\n${url}\n\nEl enlace vence en una hora. Si no solicitaste el cambio, ignorá este mensaje.` }),
     redirect: 'error', signal: AbortSignal.timeout(10_000),
   })
-  if (!response.ok) throw new Error(`No se pudo enviar el correo: HTTP ${response.status}`)
+  if (!response.ok) {
+    console.error(`Resend rechazó el correo de recuperación (HTTP ${response.status}).`)
+    throw new Error('No se pudo enviar el correo de recuperación.')
+  }
 }

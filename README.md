@@ -37,6 +37,8 @@ Para activar Bunny Storage, configurá `BUNNY_STORAGE_ZONE`, `BUNNY_STORAGE_PASS
 
 Las fotos nuevas se convierten a WebP (máximo 1600 px) y se guarda una miniatura de hasta 320 px para los listados. Las fotos anteriores siguen disponibles y no se modifican automáticamente. Las URL externas no se procesan. La carta y el listado del panel usan revalidación HTTP y una caché de cinco segundos por instancia que se invalida al guardar cambios; en un despliegue con varias instancias, otra instancia puede tardar hasta cinco segundos en reflejarlos. Los datos de cuenta y el QR de Wi-Fi no se guardan en esa caché. Los archivos de la aplicación con nombres versionados se cachean en producción.
 
+La carta pública también conserva en memoria, durante cinco segundos y hasta para 32 categorías, los productos consultados en esa pestaña. Al volver rápidamente a una categoría evita otra petición; después de ese plazo vuelve a consultarla. La caché se pierde al recargar o cerrar la página y no incluye datos privados.
+
 El panel carga cada sección al abrirla y mantiene sus datos en memoria al cambiar entre secciones. Al recargar, vuelve a la última sección de la pestaña y consulta sus datos; las secciones de equipo y Wi-Fi no se guardan en almacenamiento persistente. Recargá para ver los cambios realizados desde otro dispositivo.
 
 En la administración de la carta se consultan los productos de la categoría seleccionada de a diez. Las páginas ya abiertas se conservan en memoria y se invalidan al guardar cambios; «Ver menos» solo reduce lo que se muestra.

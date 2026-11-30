@@ -66,6 +66,7 @@ test('el acceso limita intentos repetidos por conexión', async () => {
     }
     assert.equal(response?.status, 429)
     assert.ok(response?.headers.get('retry-after'))
+    assert.match(response?.headers.get('cache-control') ?? '', /no-store/)
   } finally {
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
     await pool.end()

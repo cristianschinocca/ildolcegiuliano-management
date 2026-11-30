@@ -14,7 +14,7 @@ const nameSchema = z.string().trim().min(1).max(100)
 const imageSchema = z.string().trim().max(2048).refine(value => /^\/api\/menu\/photos\/[0-9a-f-]{36}$/.test(value) || (URL.canParse(value) && ['http:', 'https:'].includes(new URL(value).protocol)), 'La foto debe ser una URL HTTP o HTTPS válida').nullable()
 const productFields = z.object({
   name: nameSchema,
-  description: z.string().trim().max(300),
+  description: z.string().trim().max(160),
   priceCents: z.number().int().min(0).max(2147483647),
   image: imageSchema,
   favorite: z.boolean(),
@@ -220,7 +220,7 @@ adminMenu.delete('/categories/:id', async (req, res) => {
 })
 adminMenu.post('/products', async (req, res) => {
   const data = productFields.omit({ favorite: true }).extend({ categoryId: idSchema }).safeParse(req.body)
-  if (!data.success) return res.status(400).json({ error: 'Revisá el nombre, precio y URL de la foto.' })
+  if (!data.success) return res.status(400).json({ error: 'Revisá el nombre, la descripción (máximo 160 caracteres), el precio y la URL de la foto.' })
   const client = await pool.connect()
   try {
     await client.query('BEGIN')
@@ -239,7 +239,7 @@ adminMenu.post('/products', async (req, res) => {
 adminMenu.patch('/products/:id', async (req, res) => {
   const id = idSchema.safeParse(req.params.id)
   const data = productFields.partial().strict().refine(value => Object.keys(value).length > 0).safeParse(req.body)
-  if (!id.success || !data.success) return res.status(400).json({ error: 'Revisá los datos del producto.' })
+  if (!id.success || !data.success) return res.status(400).json({ error: 'Revisá los datos del producto. La descripción admite hasta 160 caracteres.' })
   const value = data.data
   const client = await pool.connect()
   let keys: string[] = []

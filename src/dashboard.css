@@ -164,3 +164,85 @@ body:has(.admin-shell){background:#eef5f8}.admin-shell{margin:24px;min-height:ca
   .admin-row-copy h3{display:flex;align-items:center;gap:6px}
 }
 .qr-panel .qr-preview>svg.qr-code{display:block;width:224px;height:auto;max-width:100%;margin:0;flex:none}
+
+/* El tema se limita al panel; los menús y diálogos usan portales en body. */
+.theme-toggle{display:grid;place-items:center;width:40px;height:40px;padding:0;border:1px solid #dfeaf0;border-radius:9px;background:#fff;color:#284e65;cursor:pointer}
+.theme-toggle:hover{background:#eef7fb}
+body:has(.admin-shell[data-theme="dark"]){background:#0e1113}
+.admin-shell[data-theme="dark"]{color-scheme:dark;background:#14242c;border-color:#304451;color:#e6f0f5}
+.admin-shell[data-theme="dark"] .admin-sidebar{background:transparent}
+.admin-shell[data-theme="dark"] .admin-main,.admin-shell[data-theme="dark"] .admin-top,.admin-shell[data-theme="dark"] .admin-content{background:#141718;border-color:#304451;color:#e6f0f5}
+.admin-shell[data-theme="dark"] .admin-categories,.admin-shell[data-theme="dark"] .admin-products,.admin-shell[data-theme="dark"] .qr-panel,.admin-shell[data-theme="dark"] .settings-card{background:#141718;border-color:#304956}
+.admin-shell[data-theme="dark"] .admin-sidebar-label,.admin-shell[data-theme="dark"] .admin-sidebar nav button,.admin-shell[data-theme="dark"] .admin-return,.admin-shell[data-theme="dark"] .admin-page-heading p,.admin-shell[data-theme="dark"] .admin-section-heading p,.admin-shell[data-theme="dark"] .admin-products-head p,.admin-shell[data-theme="dark"] .admin-row p,.admin-shell[data-theme="dark"] .admin-empty,.admin-shell[data-theme="dark"] .admin-loading,.admin-shell[data-theme="dark"] .qr-panel>p,.admin-shell[data-theme="dark"] .qr-preview-copy p,.admin-shell[data-theme="dark"] .qr-generate p,.admin-shell[data-theme="dark"] .settings-heading p,.admin-shell[data-theme="dark"] .settings-profile p,.admin-shell[data-theme="dark"] .settings-security-row p,.admin-shell[data-theme="dark"] .settings-explanation,.admin-shell[data-theme="dark"] .team-count,.admin-shell[data-theme="dark"] .team-member span,.admin-shell[data-theme="dark"] .product-pagination span{color:#adc3d0}
+.admin-shell[data-theme="dark"] .admin-sidebar nav button:hover,.admin-shell[data-theme="dark"] .admin-sidebar nav button.active,.admin-shell[data-theme="dark"] .category-row.selected{background:#202629;border-color:#396277;color:#a9d9f3}
+.admin-shell[data-theme="dark"] .category-row.selected .category-select,.admin-shell[data-theme="dark"] .admin-top-actions>a,.admin-shell[data-theme="dark"] .settings-message,.admin-shell[data-theme="dark"] .admin-heading-icon svg{color:#9dd5f2}
+.admin-shell[data-theme="dark"] .admin-category-list .category-select,.admin-shell[data-theme="dark"] .admin-category-list .category-select span:last-child,.admin-shell[data-theme="dark"] .admin-icon,.admin-shell[data-theme="dark"] .compact-actions{color:#b6cbd6}
+.admin-shell[data-theme="dark"] .account-trigger,.admin-shell[data-theme="dark"] .theme-toggle,.admin-shell[data-theme="dark"] .admin-secondary{background:#1c2022;border-color:#3a5361;color:#dcebf2}
+.admin-shell[data-theme="dark"] .account-trigger:hover,.admin-shell[data-theme="dark"] .theme-toggle:hover,.admin-shell[data-theme="dark"] .admin-secondary:hover,.admin-shell[data-theme="dark"] .admin-icon:hover:not(:disabled){background:#29343a}
+.admin-shell[data-theme="dark"] .account-avatar,.admin-shell[data-theme="dark"] .settings-avatar,.admin-shell[data-theme="dark"] .settings-status{background:#223740;color:#b8dff2}
+.admin-shell[data-theme="dark"] .admin-primary{background:#24698f;border-color:#24698f;color:#fff}
+.admin-shell[data-theme="dark"] .admin-primary:hover:not(:disabled){background:#2c7aa5}
+.admin-shell[data-theme="dark"] .admin-list-heading,.admin-shell[data-theme="dark"] .admin-product-photo,.admin-shell[data-theme="dark"] .qr-placeholder,.admin-shell[data-theme="dark"] .admin-row .admin-actions{background:#1c2225;border-color:#38505d;color:#adc3d0}
+.admin-shell[data-theme="dark"] .admin-row,.admin-shell[data-theme="dark"] .admin-list-heading,.admin-shell[data-theme="dark"] .settings-heading,.admin-shell[data-theme="dark"] .settings-security-row,.admin-shell[data-theme="dark"] .team-row,.admin-shell[data-theme="dark"] .product-pagination,.admin-shell[data-theme="dark"] .qr-preview,.admin-shell[data-theme="dark"] .order-group,.admin-shell[data-theme="dark"] .order-group .admin-icon+.admin-icon{border-color:#304956}
+.admin-shell[data-theme="dark"] .product-empty strong{color:#dcebf2}
+.admin-shell[data-theme="dark"] :is(.settings-fields input,.settings-fields input:not([readonly]),.qr-panel input,.qr-panel select,.team-role select){background:#111719;border-color:#48616f;color:#eef6fa}
+.admin-shell[data-theme="dark"] input::placeholder{color:#9ab1be}
+.admin-shell[data-theme="dark"] .delete-icon{color:#f0a6a6}
+.admin-shell[data-theme="dark"] .admin-icon.favorite,.admin-shell[data-theme="dark"] .compact-favorite{color:#f2c477}
+body:has(.admin-shell[data-theme="dark"]) .account-menu,body:has(.admin-shell[data-theme="dark"]) .admin-dialog{color-scheme:dark;background:#1c2022;border:1px solid #3a5361;color:#e6f0f5}
+body:has(.admin-shell[data-theme="dark"]) .account-menu-heading span,body:has(.admin-shell[data-theme="dark"]) .account-menu-item,body:has(.admin-shell[data-theme="dark"]) .admin-dialog label span,body:has(.admin-shell[data-theme="dark"]) .admin-dialog .settings-explanation,body:has(.admin-shell[data-theme="dark"]) .delete-description{color:#adc3d0}
+body:has(.admin-shell[data-theme="dark"]) .account-menu-item[data-highlighted]{background:#29343a;color:#f4f9fb}
+body:has(.admin-shell[data-theme="dark"]) .account-menu-item[data-disabled]{color:#8199a6}
+body:has(.admin-shell[data-theme="dark"]) .account-separator{background:#38505d}
+body:has(.admin-shell[data-theme="dark"]) .admin-dialog :is(input,textarea,select){background:#111719;border-color:#48616f;color:#eef6fa}
+body:has(.admin-shell[data-theme="dark"]) .admin-dialog :is(input,textarea)::placeholder{color:#9ab1be}
+body:has(.admin-shell[data-theme="dark"]) .admin-dialog .admin-icon{color:#b6cbd6}
+body:has(.admin-shell[data-theme="dark"]) .admin-dialog .admin-secondary{background:#242e33;border-color:#48616f;color:#e6f0f5}
+body:has(.admin-shell[data-theme="dark"]) .delete-description strong{color:#f4f9fb}
+body:has(.admin-shell[data-theme="dark"]) .form-message{color:#ffb7ad}
+body:has(.admin-shell[data-theme="dark"]) .photo-overlay{background:rgba(3,10,15,.78)}
+@media(max-width:650px){.theme-toggle{width:44px;height:44px}.admin-top-actions{gap:16px}}
+
+/* Selección y acciones integradas en cada fila de la carta. */
+.category-row.selected{border-color:transparent;background:#eaf4f9}
+.category-row:not(.selected):hover{background:#f5f9fb}
+.admin-menu-layout .order-group{gap:2px;border:0;overflow:visible}
+.admin-menu-layout .order-group .admin-icon{border:0;border-radius:7px}
+.admin-menu-layout .admin-row .admin-actions{padding:0;border:0;background:transparent}
+.admin-shell[data-theme="dark"] .category-row.selected{border-color:transparent;background:#202c32}
+.admin-shell[data-theme="dark"] .category-row:not(.selected):hover{background:#1d2529}
+.admin-shell[data-theme="dark"] .admin-menu-layout .admin-row .admin-actions{background:transparent;border:0}
+.admin-row{position:relative;transition:background-color .15s}
+.admin-row:hover{background:#f5f9fb}
+.admin-row.selected{background:#eaf4f9}
+.product-select{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;background:transparent;cursor:pointer}
+.product-select:focus-visible{outline:2px solid #155d89;outline-offset:-3px;border-radius:4px}
+.admin-row .admin-product-info,.admin-row .admin-price{position:relative;pointer-events:none}
+.admin-row .admin-actions,.admin-row>.compact-actions{position:relative;z-index:1}
+.admin-shell[data-theme="dark"] .admin-row:hover{background:#1d2529}
+.admin-shell[data-theme="dark"] .admin-row.selected{background:#202c32}
+.admin-shell[data-theme="dark"] .product-select:focus-visible{outline-color:#9dd5f2}
+/* Mantener las filas legibles incluso con descripciones cargadas anteriormente. */
+.admin-row-copy h3,.admin-row-copy p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.admin-row-copy h3{max-width:100%}
+.admin-product-photo{width:40px;height:40px}
+@media(max-width:650px){.admin-row .admin-price{margin-left:52px}}
+.admin-dialog .field-limit{margin:6px 0 0;text-align:right;font-size:12px;color:#526d7d}
+body:has(.admin-shell[data-theme="dark"]) .admin-dialog .field-limit{color:#adc3d0}
+
+/* Movimiento breve para orientar la navegación sin desmontar secciones. */
+@keyframes dashboard-enter{from{opacity:.9}to{opacity:1}}
+@keyframes dashboard-view-enter{from{opacity:.94;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+@keyframes dashboard-dialog-enter{from{opacity:.92;transform:translate(-50%,-48%) scale(.985)}to{opacity:1;transform:translate(-50%,-50%) scale(1)}}
+@keyframes dashboard-menu-enter{from{opacity:.92;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
+.admin-shell{animation:dashboard-enter .32s ease-out}
+.admin-view:not([hidden]){animation:dashboard-view-enter .28s cubic-bezier(.16,1,.3,1)}
+.admin-shell :is(.admin-sidebar nav button,.category-row,.admin-icon,.admin-secondary,.admin-primary,.theme-toggle,.account-trigger){transition:background-color .16s ease,color .16s ease,border-color .16s ease,transform .14s ease}
+.admin-shell :is(.admin-primary,.admin-secondary,.admin-icon,.theme-toggle,.account-trigger):active:not(:disabled){transform:scale(.97)}
+body:has(.admin-shell) .admin-dialog[data-state="open"]{animation:dashboard-dialog-enter .24s cubic-bezier(.16,1,.3,1)}
+body:has(.admin-shell) .account-menu[data-state="open"]{animation:dashboard-menu-enter .18s ease-out}
+@media(prefers-reduced-motion:reduce){
+  .admin-shell,.admin-view:not([hidden]),body:has(.admin-shell) .admin-dialog[data-state="open"],body:has(.admin-shell) .account-menu[data-state="open"]{animation:none}
+  .admin-shell :is(.admin-sidebar nav button,.category-row,.admin-icon,.admin-secondary,.admin-primary,.theme-toggle,.account-trigger){transition:none}
+  .admin-shell :is(.admin-primary,.admin-secondary,.admin-icon,.theme-toggle,.account-trigger):active:not(:disabled){transform:none}
+}
