@@ -33,7 +33,7 @@ Docker mantiene los servicios iniciados y los vuelve a iniciar cuando se reinici
 
 La ruta `/login` inicia una sesión con Better Auth. `/dashboard` requiere sesión; el menú de cuenta permite cerrarla. Desde Configuración se puede cambiar el nombre y la contraseña; al cambiar la contraseña se cierran las demás sesiones. El correo no se puede modificar desde el panel.
 
-El dueño puede administrar hasta cinco cuentas en total, incluida la propia, desde Equipo. Los dueños gestionan el equipo, los códigos QR y la carta; los empleados pueden gestionar la carta y su propia cuenta, pero no acceden al equipo ni a los QR. Cada integrante ingresa con su correo y contraseña; el dueño define una contraseña inicial y debe compartirla de forma privada. Al eliminar una cuenta se revocan sus sesiones. No se puede cambiar el rol ni eliminar la propia cuenta desde Equipo.
+El dueño puede administrar hasta cinco cuentas en total, incluida la propia, desde Equipo. Los dueños gestionan el equipo, los códigos QR y la carta; los empleados pueden gestionar la carta, pero no acceden a configuración, equipo ni códigos QR. Cada integrante ingresa con su correo y contraseña; el dueño define una contraseña inicial y debe compartirla de forma privada. Al eliminar una cuenta se revocan sus sesiones. No se puede cambiar el rol ni eliminar la propia cuenta desde Equipo.
 
 El panel admite hasta seis sesiones activas en total, sumando todas las cuentas y dispositivos. Para ingresar cuando se alcanza el límite, primero hay que cerrar una sesión o esperar a que venza; la carta pública no requiere sesión.
 

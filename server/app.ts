@@ -2,6 +2,7 @@ import express from 'express'
 import helmet from 'helmet'
 import { rateLimit } from 'express-rate-limit'
 import { toNodeHandler } from 'better-auth/node'
+import { fromNodeHeaders } from 'better-auth/node'
 import { fileURLToPath } from 'node:url'
 import { resolve } from 'node:path'
 import { auth, pool } from './auth.js'
@@ -48,6 +49,13 @@ export function createApp() {
   app.use('/api/auth/request-password-reset', rateLimit({ windowMs: 60_000, limit: 5, standardHeaders: 'draft-8', legacyHeaders: false, message: { message: 'Demasiados intentos. Intentá nuevamente más tarde.' } }))
   app.use('/api/auth/reset-password', rateLimit({ windowMs: 60_000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false, message: { message: 'Demasiados intentos. Intentá nuevamente más tarde.' } }))
   app.get('/api/auth/recovery-status', (_request, response) => { response.set('Cache-Control', 'no-store').json({ available: recoveryAvailable }) })
+  app.use(['/api/auth/update-user', '/api/auth/change-password', '/api/auth/revoke-other-sessions', '/api/auth/list-sessions', '/api/auth/revoke-session', '/api/auth/revoke-sessions'], async (request, response, next) => {
+    const session = await auth.api.getSession({ headers: fromNodeHeaders(request.headers) })
+    if (!session) return response.status(401).json({ message: 'Iniciá sesión para continuar.' })
+    const result = await pool.query('SELECT team_role FROM "user" WHERE id = $1', [session.user.id])
+    if (result.rows[0]?.team_role !== 'owner') return response.status(403).json({ message: 'Solo el dueño puede acceder a configuración.' })
+    return next()
+  })
   app.all('/api/auth/{*path}', toNodeHandler(async request => {
     try { return await auth.handler(request) }
     catch (error) {

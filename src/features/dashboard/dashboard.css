@@ -362,3 +362,16 @@ body:has(.admin-shell) .account-menu[data-state="open"]{animation:dashboard-menu
   .admin-categories .category-create svg,.admin-products .admin-products-head .admin-primary svg{width:20px;height:20px}
   .admin-shell[data-theme=dark] .admin-products-head{border-bottom-color:#304956}
 }
+
+.team-role{position:relative;display:inline-flex;align-items:center;flex:none}
+.team-role select{appearance:none;min-width:124px;min-height:40px;padding:0 36px 0 13px;border:1px solid #c8dce6;border-radius:8px;background:#fff;color:#284e65;font-size:13px;font-weight:600;cursor:pointer;transition:border-color .15s,background-color .15s}
+.team-role select:hover:not(:disabled){border-color:#8fb9ce;background:#f5fafc}
+.team-role select:focus-visible{outline:2px solid #155d89;outline-offset:2px}
+.team-role select:disabled{opacity:.6;cursor:not-allowed}
+.team-role-chevron{position:absolute;right:12px;color:#607b8a;pointer-events:none}
+.admin-shell[data-theme="dark"] .team-role select{background:#1c2225;border-color:#385461;color:#e6f0f5}
+.admin-shell[data-theme="dark"] .team-role select:hover:not(:disabled){background:#243138;border-color:#6a9ab0}
+.admin-shell[data-theme="dark"] .team-role-chevron{color:#adc3d0}
+.admin-shell[data-theme="dark"] .team-role select:focus-visible{outline-color:#9dd5f2}
+@media(max-width:900px){.team-role select{min-height:44px;font-size:16px}}
+@media(prefers-reduced-motion:reduce){.team-role select{transition:none}}

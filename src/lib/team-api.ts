@@ -15,7 +15,7 @@ export const teamApi = {
   me: (signal?: AbortSignal) => request<{ role: TeamRole }>('/me', { signal }),
   list: (signal?: AbortSignal) => request<TeamMember[]>('', { signal }),
   create: (body: { name: string; email: string; password: string; role: TeamRole }) => send<TeamMember>('', 'POST', body),
-  update: (id: string, role: TeamRole) => send<TeamMember>(`/${encodeURIComponent(id)}`, 'PATCH', { role }),
+  update: (id: string, values: Partial<Pick<TeamMember, 'name' | 'email' | 'role'>> & { password?: string }) => send<TeamMember>(`/${encodeURIComponent(id)}`, 'PATCH', values),
   revokeSessions: (id: string) => send<{ count: number }>(`/${encodeURIComponent(id)}/revoke-sessions`, 'POST', {}),
   remove: (id: string) => send<void>(`/${encodeURIComponent(id)}`, 'DELETE'),
 }

@@ -6,8 +6,8 @@ import { config } from './config.js'
 
 const registration = createAuth(true)
 const roles = z.enum(['owner', 'employee'])
-const createMember = z.object({ name: z.string().trim().min(1).max(100), email: z.email().trim().max(254).transform(value => value.toLowerCase()), password: z.string().min(8).max(128), role: roles }).strict()
-const changeRole = z.object({ role: roles }).strict()
+const createMember = z.object({ name: z.string().trim().min(1).max(100), email: z.email().trim().max(254).transform(value => value.toLowerCase()).refine(value => /^[a-z0-9]+(?:[._-][a-z0-9]+)*@ildolcegiuliano\.com$/.test(value)), password: z.string().min(8).max(128), role: roles }).strict()
+const changeRole = z.object({ role: roles.optional(), name: z.string().trim().min(1).max(100).optional(), email: z.email().trim().max(254).transform(value => value.toLowerCase()).optional(), password: z.string().min(8).max(128).optional() }).strict().refine(value => Object.keys(value).length > 0)
 
 export const teamRoutes = Router()
 teamRoutes.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next() })
@@ -66,7 +66,20 @@ teamRoutes.patch('/:id', async (req, res) => {
     if (!lock.rows[0].locked) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'Hay otra modificación en curso. Intentá nuevamente.' }) }
     const actor = await client.query('SELECT team_role FROM "user" WHERE id = $1', [res.locals.userId])
     if (actor.rows[0]?.team_role !== 'owner') { await client.query('ROLLBACK'); return res.status(403).json({ error: 'Solo el dueño puede administrar el equipo.' }) }
-    const result = await client.query('UPDATE "user" SET team_role = $2 WHERE id = $1 RETURNING id, name, email, team_role AS role', [req.params.id, input.data.role])
+    if (input.data.email) {
+      const duplicate = await client.query('SELECT 1 FROM "user" WHERE lower(email) = $1 AND id <> $2', [input.data.email, req.params.id])
+      if (duplicate.rowCount) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'Ya existe una cuenta con ese correo.' }) }
+    }
+    const previous = await client.query('SELECT email FROM "user" WHERE id = $1 FOR UPDATE', [req.params.id])
+    const emailChanged = Boolean(previous.rowCount && input.data.email && previous.rows[0].email.toLowerCase() !== input.data.email)
+    const result = await client.query('UPDATE "user" SET team_role = COALESCE($2, team_role), name = COALESCE($3, name), email = COALESCE($4, email), "emailVerified" = CASE WHEN $5 THEN false ELSE "emailVerified" END, "updatedAt" = now() WHERE id = $1 RETURNING id, name, email, team_role AS role', [req.params.id, input.data.role ?? null, input.data.name ?? null, input.data.email ?? null, emailChanged])
+    if (input.data.password && result.rowCount) {
+      const hash = await (await auth.$context).password.hash(input.data.password)
+      const account = await client.query('UPDATE "account" SET password = $2, "updatedAt" = now() WHERE "userId" = $1 AND "providerId" = $3 RETURNING id', [req.params.id, hash, 'credential'])
+      if (!account.rowCount) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'La cuenta no tiene acceso con contraseña.' }) }
+      await client.query('DELETE FROM "verification" WHERE value = $1 AND identifier LIKE $2', [req.params.id, 'reset-password:%'])
+    }
+    if (emailChanged || input.data.password) await client.query('DELETE FROM "session" WHERE "userId" = $1', [req.params.id])
     await client.query('COMMIT')
     if (!result.rowCount) return res.status(404).json({ error: 'Integrante no encontrado.' })
     return res.json(result.rows[0])
