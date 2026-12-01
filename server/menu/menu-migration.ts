@@ -1,4 +1,4 @@
-import { pool } from './auth.js'
+import { pool } from '../auth.js'
 
 export async function migrateMenu() {
   const client = await pool.connect()
@@ -104,6 +104,11 @@ export async function migrateMenu() {
     if (!appliedV9.rowCount && sessionTable.rows[0].table_name) {
       await client.query(`UPDATE "session" SET "expiresAt" = LEAST("expiresAt", "updatedAt" + interval '1 day')`)
       await client.query('INSERT INTO menu_schema_migrations (version) VALUES ($1)', [9])
+    }
+    const appliedV10 = await client.query('SELECT 1 FROM menu_schema_migrations WHERE version = $1', [10])
+    if (!appliedV10.rowCount) {
+      await client.query('ALTER TABLE menu_products ADD COLUMN visible boolean NOT NULL DEFAULT true')
+      await client.query('INSERT INTO menu_schema_migrations (version) VALUES ($1)', [10])
     }
     await client.query('COMMIT')
   } catch (error) {

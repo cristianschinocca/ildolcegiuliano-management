@@ -2,8 +2,8 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { KeyRound, LogOut, Monitor, Save, ShieldCheck, UserRound, X } from 'lucide-react'
 import { Dialog } from 'radix-ui'
-import { authClient } from './lib/auth-client'
-import ConfirmDialog from './components/ConfirmDialog'
+import { authClient } from '@/lib/auth-client'
+import ConfirmDialog from '@/components/ConfirmDialog'
 
 export default function AccountSettings({ user, signingOut, signOut }: { user: { name: string; email: string }; signingOut: boolean; signOut: () => void }) {
   const [name, setName] = useState(user.name)

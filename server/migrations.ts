@@ -1,6 +1,6 @@
 import { getMigrations } from 'better-auth/db/migration'
 import { auth, pool } from './auth.js'
-import { migrateMenu } from './menu-migration.js'
+import { migrateMenu } from './menu/menu-migration.js'
 
 export async function migrateDatabase() {
   const lock = await pool.connect()

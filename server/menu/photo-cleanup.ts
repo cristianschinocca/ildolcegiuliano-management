@@ -1,6 +1,6 @@
 import type { PoolClient } from 'pg'
-import { pool } from './auth.js'
-import { config } from './config.js'
+import { pool } from '../auth.js'
+import { config } from '../config.js'
 import { removeBunnyPhotos } from './photo-storage.js'
 
 export function managedPhotoId(image: string | null | undefined) {

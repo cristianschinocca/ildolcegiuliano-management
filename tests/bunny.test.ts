@@ -72,7 +72,7 @@ test('sube imágenes comprimidas a un Bunny Storage simulado y conserva las foto
     const setupAuth = authModule.createAuth(true)
     const { getMigrations } = await import('better-auth/db/migration')
     await (await getMigrations(setupAuth.options)).runMigrations()
-    const { migrateMenu } = await import('../server/menu-migration.js')
+    const { migrateMenu } = await import('../server/menu/menu-migration.js')
     await migrateMenu()
     await migrateMenu()
     const email = `test-${randomUUID()}@example.com`
@@ -137,7 +137,7 @@ test('sube imágenes comprimidas a un Bunny Storage simulado y conserva las foto
     assert.equal(objects.size, 2)
     assert.equal((await pool.query('SELECT count(*)::int AS count FROM photo_deletion_queue')).rows[0].count, 1)
     failDeletes = false
-    const { retryPhotoDeletions } = await import('../server/photo-cleanup.js')
+    const { retryPhotoDeletions } = await import('../server/menu/photo-cleanup.js')
     await retryPhotoDeletions()
     assert.equal(objects.size, 0)
     assert.equal(directories.size, 0)
@@ -146,7 +146,7 @@ test('sube imágenes comprimidas a un Bunny Storage simulado y conserva las foto
     const unrelatedDir = `/test-zone/${unrelatedKey}/`
     directories.add(unrelatedDir)
     objects.set(`${unrelatedDir}manual.txt`, Buffer.from('archivo ajeno'))
-    const { removeBunnyPhotos } = await import('../server/photo-storage.js')
+    const { removeBunnyPhotos } = await import('../server/menu/photo-storage.js')
     await assert.rejects(removeBunnyPhotos(unrelatedKey), /archivos adicionales/)
     assert.ok(objects.has(`${unrelatedDir}manual.txt`))
     objects.delete(`${unrelatedDir}manual.txt`)
@@ -161,7 +161,7 @@ test('sube imágenes comprimidas a un Bunny Storage simulado y conserva las foto
     const failure = await upload()
     assert.equal(failure.status, 500)
     assert.equal(objects.size, 0)
-    const { expireStagedPhotos } = await import('../server/photo-cleanup.js')
+    const { expireStagedPhotos } = await import('../server/menu/photo-cleanup.js')
     await expireStagedPhotos()
     assert.equal((await pool.query('SELECT count(*)::int AS count FROM menu_photos')).rows[0].count, 0)
     failThumbnail = false

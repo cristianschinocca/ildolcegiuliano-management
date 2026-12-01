@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { LogOut, Plus, Trash2, X } from 'lucide-react'
 import { Dialog } from 'radix-ui'
-import { teamApi } from './lib/team-api'
-import type { TeamMember, TeamRole } from './lib/team-api'
-import ConfirmDialog from './components/ConfirmDialog'
+import { teamApi } from '@/lib/team-api'
+import type { TeamMember, TeamRole } from '@/lib/team-api'
+import ConfirmDialog from '@/components/ConfirmDialog'
 
 export default function TeamSettings({ userId }: { userId: string }) {
   const [members, setMembers] = useState<TeamMember[]>([])

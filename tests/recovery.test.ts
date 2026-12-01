@@ -55,7 +55,7 @@ test('recupera el acceso por Resend, invalida el enlace y cierra sesiones', { ti
     const setup = authModule.createAuth(true)
     const { getMigrations } = await import('better-auth/db/migration')
     await (await getMigrations(setup.options)).runMigrations()
-    await (await import('../server/menu-migration.js')).migrateMenu()
+    await (await import('../server/menu/menu-migration.js')).migrateMenu()
     const email = `test-${randomUUID()}@example.com`
     const password = 'temporary-recovery-password'
     await setup.api.signUpEmail({ body: { email, password, name: 'Prueba' } })

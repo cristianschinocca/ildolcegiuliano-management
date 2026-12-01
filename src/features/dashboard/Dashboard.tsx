@@ -1,13 +1,13 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ArrowDown, ArrowUp, ExternalLink, LayoutList, MoreHorizontal, Pencil, Plus, QrCode, Settings, Star, Trash2, UsersRound, UserRound, LogOut, ChevronDown, Moon, Sun, X } from 'lucide-react'
-import { AlertDialog, Dialog, DropdownMenu } from 'radix-ui'
-import { formatPrice, menuApi, thumbnailUrl } from './lib/menu-api'
-import type { AdminCategorySummary, MenuProduct } from './lib/menu-api'
-import { authClient } from './lib/auth-client'
-import { Button } from './components/ui/button'
-import { teamApi } from './lib/team-api'
-import type { TeamRole } from './lib/team-api'
+import { AlertDialog, Dialog, DropdownMenu, Switch } from 'radix-ui'
+import { formatPrice, menuApi, thumbnailUrl } from '@/lib/menu-api'
+import type { AdminCategorySummary, MenuProduct } from '@/lib/menu-api'
+import { authClient } from '@/lib/auth-client'
+import { Button } from '@/components/ui/button'
+import { teamApi } from '@/lib/team-api'
+import type { TeamRole } from '@/lib/team-api'
 import './dashboard.css'
 
 const AccountSettings = lazy(() => import('./AccountSettings'))
@@ -32,9 +32,9 @@ function ItemActions({ name, pending, first, last, favorite, onMove, onFavorite,
   </DropdownMenu.Root>
 }
 export default function Dashboard({ user }: { user: { id: string; name: string; email: string } }) {
-  const [compactMenu, setCompactMenu] = useState(() => window.matchMedia('(max-width: 650px)').matches)
+  const [compactMenu, setCompactMenu] = useState(() => window.matchMedia('(max-width: 900px)').matches)
   useEffect(() => {
-    const query = window.matchMedia('(max-width: 650px)')
+    const query = window.matchMedia('(max-width: 900px)')
     const update = () => setCompactMenu(query.matches)
     query.addEventListener('change', update)
     return () => query.removeEventListener('change', update)
@@ -159,7 +159,7 @@ export default function Dashboard({ user }: { user: { id: string; name: string; 
       if (!controller.signal.aborted && version === versionRef.current && selectedIdRef.current === categoryId) setProductsLoading(false)
     }
   }
-  async function mutate<T>(action: () => Promise<T>, onSuccess?: (result: T) => void) {
+  async function mutate<T>(action: () => Promise<T>, onSuccess?: (result: T) => void, keepProducts = false) {
     if (pendingRef.current) return
     pendingRef.current = true
     setPending(true)
@@ -171,9 +171,11 @@ export default function Dashboard({ user }: { user: { id: string; name: string; 
       saved = true
       onSuccess?.(result)
       await refreshMenu()
-      versionRef.current++
-      setProductCache({})
-      setProductsVersion(versionRef.current)
+      if (!keepProducts) {
+        versionRef.current++
+        setProductCache({})
+        setProductsVersion(versionRef.current)
+      }
     } catch (error) {
       setActionError(saved ? 'El cambio se guardó, pero no se pudo actualizar la lista. Recargá la página.' : error instanceof Error ? error.message : 'No se pudo guardar el cambio.')
     } finally { pendingRef.current = false; setPending(false) }
@@ -252,14 +254,14 @@ export default function Dashboard({ user }: { user: { id: string; name: string; 
             </div>
           </div>)}</div>
         </section>
-        {selected ? <section className="admin-products" aria-labelledby="products-title"><div className="admin-products-head"><div><h2 id="products-title">Productos de {selected.name}</h2><p>{selected.productCount} {selected.productCount === 1 ? 'producto' : 'productos'}</p></div><Button className="admin-primary" disabled={pending} onClick={() => openEditor({ kind: 'product' })}><Plus size={17} aria-hidden="true"/> Nuevo producto</Button></div>
-          {productsLoading && !productCache[selectedId] ? <p className="admin-loading" role="status">Cargando productos…</p> : productsError && !productCache[selectedId] ? <div className="admin-loading" role="alert">{productsError} <Button variant="outline" className="admin-secondary" onClick={() => { versionRef.current++; setProductsVersion(versionRef.current) }}>Reintentar</Button></div> : products.length ? <><div className="admin-list"><div className="admin-list-heading" aria-hidden="true"><span>Producto</span><span>Precio</span><span>Acciones</span></div>{products.slice(0, visibleCount).map((item, index) => <article className={`admin-row ${selectedProductId === item.id ? 'selected' : ''}`} key={item.id}><button type="button" className="product-select" aria-label={`Seleccionar producto ${item.name}`} aria-pressed={selectedProductId === item.id} onClick={() => setSelectedProductId(item.id)}/><div className="admin-product-info"><div className="admin-product-photo"><span>Sin foto</span>{item.image && <img src={thumbnailUrl(item.image)} alt="" loading="lazy" onLoad={event => { event.currentTarget.hidden = false }} onError={event => { event.currentTarget.hidden = true }}/>}</div><div className="admin-row-copy"><h3>{item.name}{item.favorite && <Star className="compact-favorite" size={14} fill="currentColor" aria-hidden="true"/>}</h3><p title={item.description || undefined}>{item.description || 'Sin descripción'}</p></div></div><strong className="admin-price">{formatPrice(item.priceCents)}</strong><ItemActions name={`producto ${item.name}`} pending={pending} first={index === 0} last={index === selected.productCount - 1} favorite={item.favorite} onMove={direction => { void mutate(() => menuApi.move('products', item.id, direction)) }} onFavorite={() => { void mutate(() => menuApi.updateProduct(item.id, { favorite: !item.favorite })) }} onEdit={() => openEditor({ kind: 'product', id: item.id })} onDelete={() => confirmDelete({ kind: 'product', id: item.id, name: item.name })}/><div className="admin-actions" role="group" aria-label={`Acciones de ${item.name}`}><div className="order-group" role="group" aria-label={`Orden de ${item.name}`}><button className="admin-icon" title={`Subir ${item.name}`} aria-label={`Subir ${item.name}`} disabled={pending || index === 0} onClick={() => { void mutate(() => menuApi.move('products', item.id, 'up')) }}><ArrowUp size={17}/></button><button className="admin-icon" title={`Bajar ${item.name}`} aria-label={`Bajar ${item.name}`} disabled={pending || index === selected.productCount - 1} onClick={() => { void mutate(() => menuApi.move('products', item.id, 'down')) }}><ArrowDown size={17}/></button></div><button className={`admin-icon ${item.favorite ? 'favorite' : ''}`} title={`${item.favorite ? 'Quitar de destacados' : 'Destacar'} ${item.name}`} aria-label={`${item.favorite ? 'Quitar de destacados' : 'Destacar'} ${item.name}`} aria-pressed={item.favorite} disabled={pending} onClick={() => { void mutate(() => menuApi.updateProduct(item.id, { favorite: !item.favorite })) }}><Star size={17} fill={item.favorite ? 'currentColor' : 'none'}/></button><button className="admin-secondary" title={`Editar ${item.name}`} disabled={pending} onClick={() => openEditor({ kind: 'product', id: item.id })}><Pencil size={15} aria-hidden="true"/> Editar</button><button className="admin-icon delete-icon" title={`Eliminar ${item.name}`} aria-label={`Eliminar ${item.name}`} disabled={pending} onClick={() => confirmDelete({ kind: 'product', id: item.id, name: item.name })}><Trash2 size={17}/></button></div></article>)}</div>{productsError && <p className="form-message" role="alert">{productsError}</p>}{(visibleCount < selected.productCount || visibleCount > 10) && <div className="product-pagination">{visibleCount < selected.productCount && <Button variant="outline" className="admin-secondary" disabled={productsLoading || pending} onClick={() => { void showMore() }}>{productsLoading ? 'Cargando…' : 'Ver más'}</Button>}{visibleCount > 10 && <Button variant="ghost" className="admin-secondary" disabled={productsLoading || pending} onClick={() => setVisibleCounts(current => ({ ...current, [selectedId]: 10 }))}>Ver menos</Button>}<span>Mostrando {Math.min(visibleCount, products.length)} de {selected.productCount}</span></div>}</> : <div className="admin-empty product-empty"><strong>Todavía no hay productos</strong><p>Agregá el primero a esta categoría para que aparezca en la carta.</p></div>}
+        {selected ? <section className="admin-products" aria-labelledby="products-title"><div className="admin-products-head"><div><h2 id="products-title">Productos</h2><p>{selected.productCount} {selected.productCount === 1 ? 'producto' : 'productos'}</p></div><Button className="admin-primary" disabled={pending} onClick={() => openEditor({ kind: 'product' })}><Plus size={17} aria-hidden="true"/> Nuevo producto</Button></div>
+          {productsLoading && !productCache[selectedId] ? <p className="admin-loading" role="status">Cargando productos…</p> : productsError && !productCache[selectedId] ? <div className="admin-loading" role="alert">{productsError} <Button variant="outline" className="admin-secondary" onClick={() => { versionRef.current++; setProductsVersion(versionRef.current) }}>Reintentar</Button></div> : products.length ? <><div className="admin-list"><div className="admin-list-heading" aria-hidden="true"><span>Producto</span><span>Precio</span><span>Visibilidad</span><span>Acciones</span></div>{products.slice(0, visibleCount).map((item, index) => <article className={`admin-row ${selectedProductId === item.id ? 'selected' : ''}`} key={item.id}><button type="button" className="product-select" aria-label={`Seleccionar producto ${item.name}`} aria-pressed={selectedProductId === item.id} onClick={() => setSelectedProductId(item.id)}/><div className="admin-product-info"><div className="admin-product-photo"><span>Sin foto</span>{item.image && <img src={thumbnailUrl(item.image)} alt="" loading="lazy" onLoad={event => { event.currentTarget.hidden = false }} onError={event => { event.currentTarget.hidden = true }}/>}</div><div className="admin-row-copy"><h3>{item.name}{item.favorite && <Star className="compact-favorite" size={14} fill="currentColor" aria-hidden="true"/>}</h3><p title={item.description || undefined}>{item.description || 'Sin descripción'}</p></div></div><strong className="admin-price">{formatPrice(item.priceCents)}</strong><div className="product-visibility"><Switch.Root className="visibility-switch" checked={item.visible} disabled={pending} aria-label={`Visibilidad de ${item.name}`} onCheckedChange={visible => { const categoryId = selectedId; void mutate(() => menuApi.updateProduct(item.id, { visible }), updated => setProductCache(current => ({ ...current, [categoryId]: (current[categoryId] ?? []).map(product => product.id === item.id ? { ...product, visible: updated.visible } : product) })), true) }}><Switch.Thumb className="visibility-thumb"/></Switch.Root><span>{item.visible ? 'Visible' : 'Oculto'}</span></div><ItemActions name={`producto ${item.name}`} pending={pending} first={index === 0} last={index === selected.productCount - 1} favorite={item.favorite} onMove={direction => { void mutate(() => menuApi.move('products', item.id, direction)) }} onFavorite={() => { void mutate(() => menuApi.updateProduct(item.id, { favorite: !item.favorite })) }} onEdit={() => openEditor({ kind: 'product', id: item.id })} onDelete={() => confirmDelete({ kind: 'product', id: item.id, name: item.name })}/><div className="admin-actions" role="group" aria-label={`Acciones de ${item.name}`}><div className="order-group" role="group" aria-label={`Orden de ${item.name}`}><button className="admin-icon" title={`Subir ${item.name}`} aria-label={`Subir ${item.name}`} disabled={pending || index === 0} onClick={() => { void mutate(() => menuApi.move('products', item.id, 'up')) }}><ArrowUp size={17}/></button><button className="admin-icon" title={`Bajar ${item.name}`} aria-label={`Bajar ${item.name}`} disabled={pending || index === selected.productCount - 1} onClick={() => { void mutate(() => menuApi.move('products', item.id, 'down')) }}><ArrowDown size={17}/></button></div><button className={`admin-icon ${item.favorite ? 'favorite' : ''}`} title={`${item.favorite ? 'Quitar de destacados' : 'Destacar'} ${item.name}`} aria-label={`${item.favorite ? 'Quitar de destacados' : 'Destacar'} ${item.name}`} aria-pressed={item.favorite} disabled={pending} onClick={() => { void mutate(() => menuApi.updateProduct(item.id, { favorite: !item.favorite })) }}><Star size={17} fill={item.favorite ? 'currentColor' : 'none'}/></button><button className="admin-secondary" title={`Editar ${item.name}`} disabled={pending} onClick={() => openEditor({ kind: 'product', id: item.id })}><Pencil size={15} aria-hidden="true"/> Editar</button><button className="admin-icon delete-icon" title={`Eliminar ${item.name}`} aria-label={`Eliminar ${item.name}`} disabled={pending} onClick={() => confirmDelete({ kind: 'product', id: item.id, name: item.name })}><Trash2 size={17}/></button></div></article>)}</div>{productsError && <p className="form-message" role="alert">{productsError}</p>}{(visibleCount < selected.productCount || visibleCount > 10) && <div className="product-pagination">{visibleCount < selected.productCount && <Button variant="outline" className="admin-secondary" disabled={productsLoading || pending} onClick={() => { void showMore() }}>{productsLoading ? 'Cargando…' : 'Ver más'}</Button>}{visibleCount > 10 && <Button variant="ghost" className="admin-secondary" disabled={productsLoading || pending} onClick={() => setVisibleCounts(current => ({ ...current, [selectedId]: 10 }))}>Ver menos</Button>}<span>Mostrando {Math.min(visibleCount, products.length)} de {selected.productCount}</span></div>}</> : <div className="admin-empty product-empty"><strong>Todavía no hay productos</strong><p>Agregá el primero a esta categoría para que aparezca en la carta.</p></div>}
         </section> : <section className="admin-products"><div className="admin-empty product-empty"><strong>Empezá por una categoría</strong><p>Creá una categoría para organizar los productos de tu carta.</p></div></section>}
       </div>}
     </div>}
     <Suspense fallback={<p role="status">Cargando sección…</p>}>
       {visited.has('qr') && teamRole === 'owner' && <div className="admin-view" hidden={section !== 'qr'}><QrSettings/></div>}
-      {visited.has('equipo') && teamRole === 'owner' && <div className="admin-view" hidden={section !== 'equipo'}><TeamSettings userId={user.id}/></div>}
+      {visited.has('equipo') && teamRole === 'owner' && <div className="admin-view team-view" hidden={section !== 'equipo'}><TeamSettings userId={user.id}/></div>}
       {visited.has('configuracion') && <div className="admin-view" hidden={section !== 'configuracion'}><AccountSettings user={user} signingOut={signingOut} signOut={() => { void signOut() }}/></div>}
     </Suspense>
     </div></main>

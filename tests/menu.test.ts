@@ -55,7 +55,7 @@ test('la carta persiste productos y solo admite cambios autenticados', { timeout
     pool = authModule.pool
     const activeSchema = await pool.query('SELECT current_schema() AS name')
     assert.equal(activeSchema.rows[0].name, schema)
-    const { migrateMenu } = await import('../server/menu-migration.js')
+    const { migrateMenu } = await import('../server/menu/menu-migration.js')
     await migrateMenu()
     const { getMigrations } = await import('better-auth/db/migration')
     const setupAuth = authModule.createAuth(true)
@@ -164,6 +164,15 @@ test('la carta persiste productos y solo admite cambios autenticados', { timeout
     const changedProducts = await req(`/api/menu/categories/${category.id}/products`, { headers: { 'If-None-Match': emptyTag } })
     assert.equal(changedProducts.status, 200)
     assert.equal(((await changedProducts.json()) as unknown[]).length, 1)
+    assert.equal((await post(`/api/admin/menu/products/${product.id}`, { visible: false }, undefined, 'PATCH')).status, 401)
+    assert.equal((await post(`/api/admin/menu/products/${product.id}`, { visible: 'false' }, cookie, 'PATCH')).status, 400)
+    assert.equal((await post(`/api/admin/menu/products/${product.id}`, { visible: false }, cookie, 'PATCH')).status, 200)
+    assert.equal(((await (await req(`/api/menu/categories/${category.id}/products`)).json()) as unknown[]).length, 0)
+    const hidden = await (await req(`/api/admin/menu/categories/${category.id}/products`, { headers: { Cookie: cookie } })).json() as Array<{ id: string; visible: boolean; image: string }>
+    assert.equal(hidden[0].visible, false)
+    assert.equal(hidden[0].image, 'https://example.test/coffee.png')
+    assert.equal((await post(`/api/admin/menu/products/${product.id}`, { visible: true }, cookie, 'PATCH')).status, 200)
+    assert.equal(((await (await req(`/api/menu/categories/${category.id}/products`)).json()) as unknown[]).length, 1)
     const adminResponse = await req('/api/admin/menu', { headers: { Cookie: cookie } })
     assert.equal(adminResponse.headers.get('cache-control'), 'private, no-cache')
     assert.equal(await conditionalStatus('/api/admin/menu', { Cookie: cookie, 'If-None-Match': adminResponse.headers.get('etag')! }), 304)
@@ -351,6 +360,16 @@ test('la carta persiste productos y solo admite cambios autenticados', { timeout
       await page.getByRole('button', { name: 'Carta digital' }).click()
       await page.locator('.category-select').filter({ hasText: 'Cafetería de prueba' }).click()
       await expect(page.getByRole('heading', { name: 'Café de prueba' })).toBeVisible()
+      const visibility = page.getByRole('switch', { name: 'Visibilidad de Café de prueba' })
+      await expect(visibility).toBeChecked()
+      await visibility.click()
+      await expect(visibility).not.toBeChecked()
+      await expect(page.getByText('Oculto', { exact: true })).toBeVisible()
+      await page.reload()
+      await page.locator('.category-select').filter({ hasText: 'Cafetería de prueba' }).click()
+      await expect(page.getByRole('switch', { name: 'Visibilidad de Café de prueba' })).not.toBeChecked()
+      await page.getByRole('switch', { name: 'Visibilidad de Café de prueba' }).click()
+      await expect(page.getByRole('switch', { name: 'Visibilidad de Café de prueba' })).toBeChecked()
       const selectProduct = page.getByRole('button', { name: 'Seleccionar producto Café de prueba' })
       await selectProduct.focus()
       await page.keyboard.press('Space')
@@ -369,18 +388,35 @@ test('la carta persiste productos y solo admite cambios autenticados', { timeout
       await mobileAction('categoría Pastelería de prueba', 'Editar')
       await expect(page.getByRole('dialog').getByLabel('Nombre', { exact: true })).toHaveValue('Pastelería de prueba')
       await page.getByRole('dialog').getByRole('button', { name: 'Cancelar' }).click()
-      await expect(page.getByRole('heading', { name: 'Productos de Cafetería de prueba' })).toBeVisible()
-      for (const width of [320, 390, 768, 900, 1100, 1440]) {
-        await page.setViewportSize({ width, height: 900 })
+      await expect(page.getByRole('heading', { name: 'Productos', exact: true })).toBeVisible()
+      for (const width of [320, 375, 390, 393, 402, 430, 440, 475, 650, 651, 707, 768, 900, 901, 925, 1100, 1160, 1440, 1530, 1576, 1650, 1651, 1920]) {
+        await page.setViewportSize({ width, height: width === 375 ? 667 : 900 })
+        const sidebarBounds = await page.locator('.admin-sidebar').boundingBox()
+        const mainBounds = await page.locator('.admin-main').boundingBox()
+        assert.ok(sidebarBounds && mainBounds)
+        if (width <= 900) assert.ok(mainBounds.y >= sidebarBounds.y + sidebarBounds.height, `La navegación debe estar arriba a ${width}px`)
+        const categoriesBounds = await page.locator('.admin-categories').boundingBox()
+        const productsBounds = await page.locator('.admin-products').boundingBox()
+        assert.ok(categoriesBounds && productsBounds)
+        assert.ok(productsBounds.y >= categoriesBounds.y + categoriesBounds.height, `Las secciones deben apilarse a ${width}px`)
         const layout = await page.locator('.admin-row').first().evaluate(element => {
           const info = element.querySelector('.admin-product-info')!.getBoundingClientRect()
           const price = element.querySelector('.admin-price')!.getBoundingClientRect()
-          const actions = element.querySelector('.admin-actions')!.getBoundingClientRect()
-          return { info: info.toJSON(), price: price.toJSON(), actions: actions.toJSON(), overflow: document.documentElement.scrollWidth > window.innerWidth }
+          const fullActions = element.querySelector<HTMLElement>('.admin-actions')!
+          const actions = (getComputedStyle(fullActions).display === 'none' ? element.querySelector<HTMLElement>('.compact-actions')! : fullActions).getBoundingClientRect()
+          const visibility = element.querySelector('.product-visibility')!.getBoundingClientRect()
+          return { info: info.toJSON(), price: price.toJSON(), actions: actions.toJSON(), visibility: visibility.toJSON(), overflow: document.documentElement.scrollWidth > window.innerWidth }
         })
+        if ([375, 390, 402, 440, 475, 707].includes(width)) await page.screenshot({ path: `/tmp/ildolce-dashboard-${width}.png`, fullPage: true })
         const overlaps = (a: DOMRect, b: DOMRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
-        assert.ok(!layout.overflow && !overlaps(layout.info, layout.price) && !overlaps(layout.info, layout.actions) && !overlaps(layout.price, layout.actions), `Diseño superpuesto o desbordado a ${width}px`)
-        if (width > 650) {
+        assert.ok(!layout.overflow && !overlaps(layout.info, layout.price) && !overlaps(layout.info, layout.actions) && !overlaps(layout.price, layout.actions) && !overlaps(layout.visibility, layout.info) && !overlaps(layout.visibility, layout.price) && !overlaps(layout.visibility, layout.actions), `Diseño superpuesto o desbordado a ${width}px: ${JSON.stringify(layout)}`)
+        if ([901, 925, 1160, 1440, 1530, 1576].includes(width)) {
+          await expect(page.locator('.admin-list-heading')).toBeVisible()
+          await page.screenshot({ path: `/tmp/ildolce-dashboard-${width}.png`, fullPage: true })
+          const centerY = (rect: DOMRect) => (rect.top + rect.bottom) / 2
+          assert.ok([layout.price, layout.visibility, layout.actions].every(rect => Math.abs(centerY(rect) - centerY(layout.info)) < 3), `Los elementos no están alineados a ${width}px: ${JSON.stringify(layout)}`)
+        }
+        if (width > 650 && await page.locator('.admin-row .admin-actions').first().isVisible()) {
           const arrows = await page.locator('.admin-row .order-group').first().evaluate(element => ({
             group: element.getBoundingClientRect().toJSON(),
             buttons: Array.from(element.querySelectorAll('button'), button => button.getBoundingClientRect().toJSON()),
@@ -395,15 +431,17 @@ test('la carta persiste productos y solo admite cambios autenticados', { timeout
       await page.screenshot({ path: '/tmp/ildolce-dashboard-compact.png', fullPage: true })
       await page.setViewportSize({ width: 390, height: 850 })
       await page.screenshot({ path: '/tmp/ildolce-dashboard-mobile.png', fullPage: true })
-      await page.setViewportSize({ width: 1440, height: 900 })
+      await page.setViewportSize({ width: 1920, height: 900 })
       const categoryBox = await page.locator('.admin-categories').boundingBox()
       const productBox = await page.locator('.admin-products').boundingBox()
-      assert.ok(categoryBox && productBox && Math.abs(categoryBox.width - productBox.width) < 1 && Math.abs(categoryBox.height - productBox.height) < 1)
+      assert.ok(categoryBox && productBox && Math.abs(categoryBox.width - productBox.width) < 1 && categoryBox.width <= 920)
       await page.screenshot({ path: '/tmp/ildolce-dashboard-desktop.png', fullPage: true })
+      await page.setViewportSize({ width: 1920, height: 900 })
+      await page.screenshot({ path: '/tmp/ildolce-dashboard-wide.png', fullPage: true })
       await page.setViewportSize({ width: 390, height: 850 })
       const legacyDescription = 'Descripción anterior '.repeat(10)
       await pool!.query('UPDATE menu_products SET description = $1 WHERE id = $2', [legacyDescription, product.id])
-      ;(await import('../server/menu-cache.js')).invalidateMenuCache()
+      ;(await import('../server/menu/menu-cache.js')).invalidateMenuCache()
       await page.reload()
       await page.locator('.category-select').filter({ hasText: 'Cafetería de prueba' }).click()
       const legacyRow = page.locator('.admin-row').filter({ has: page.getByRole('heading', { name: 'Café de prueba' }) })
@@ -596,7 +634,7 @@ test('la carta persiste productos y solo admite cambios autenticados', { timeout
       await page.getByRole('button', { name: 'Nueva categoría' }).click()
       await page.getByRole('dialog').getByLabel('Nombre', { exact: true }).fill('Bebidas nuevas')
       await page.getByRole('dialog').getByRole('button', { name: 'Guardar cambios' }).click()
-      await expect(page.getByRole('heading', { name: 'Productos de Bebidas nuevas' })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Productos', exact: true })).toBeVisible()
       await page.getByRole('button', { name: 'Nuevo producto' }).click()
       await page.getByRole('dialog').getByLabel('Nombre', { exact: true }).fill('Agua de prueba')
       await page.getByRole('dialog').getByLabel('Precio', { exact: true }).fill('1200')
@@ -607,7 +645,7 @@ test('la carta persiste productos y solo admite cambios autenticados', { timeout
       for (let index = 1; index <= 11; index++) {
         await pool!.query(`INSERT INTO menu_products (id, category_id, name, description, price_cents, position) VALUES ($1, $2, $3, '', 100, $4)`, [randomUUID(), newCategoryId, `Producto adicional ${index}`, index])
       }
-      ;(await import('../server/menu-cache.js')).invalidateMenuCache()
+      ;(await import('../server/menu/menu-cache.js')).invalidateMenuCache()
       const productRequests: string[] = []
       page.on('request', request => { if (request.method() === 'GET' && new URL(request.url()).pathname === `/api/admin/menu/categories/${newCategoryId}/products`) productRequests.push(new URL(request.url()).search) })
       await page.reload()

@@ -9,7 +9,7 @@ import { formatPrice, menuApi, thumbnailUrl } from './lib/menu-api'
 import type { MenuCategory, MenuProduct } from './lib/menu-api'
 import { Button } from './components/ui/button'
 import { authClient } from './lib/auth-client'
-import PasswordRecovery from './PasswordRecovery'
+import PasswordRecovery from './features/auth/PasswordRecovery'
 import localIlustrativo from './assets/local-ilustrativo.webp'
 import MenuBrand from './components/MenuBrand'
 import './style.css'
@@ -139,7 +139,7 @@ function LoginPage() {
   </main>
 }
 
-const Dashboard = lazy(() => import('./Dashboard'))
+const Dashboard = lazy(() => import('./features/dashboard/Dashboard'))
 
 function ProtectedDashboard() {
   const { data: session, isPending, error, refetch } = authClient.useSession()

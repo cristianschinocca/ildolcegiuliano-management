@@ -22,7 +22,7 @@ test('limita sesiones activas globales y permite reemplazarlas de forma segura',
     const authModule = await import('../server/auth.js')
     pool = authModule.pool
     assert.equal((await pool.query('SELECT current_schema() AS name')).rows[0].name, schema)
-    const { migrateMenu } = await import('../server/menu-migration.js')
+    const { migrateMenu } = await import('../server/menu/menu-migration.js')
     await migrateMenu()
     const { getMigrations } = await import('better-auth/db/migration')
     const setupAuth = authModule.createAuth(true)

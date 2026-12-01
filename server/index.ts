@@ -1,6 +1,6 @@
 import { createApp } from './app.js'
 import { config } from './config.js'
-import { expireStagedPhotos, retryPhotoDeletions } from './photo-cleanup.js'
+import { expireStagedPhotos, retryPhotoDeletions } from './menu/photo-cleanup.js'
 import { pool } from './auth.js'
 
 const host = process.env.HOST ?? (process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1')

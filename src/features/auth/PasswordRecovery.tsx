@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ArrowLeft, KeyRound, LockKeyhole, Mail } from 'lucide-react'
-import { authClient } from './lib/auth-client'
-import { Button } from './components/ui/button'
-import MenuBrand from './components/MenuBrand'
+import { authClient } from '@/lib/auth-client'
+import { Button } from '@/components/ui/button'
+import MenuBrand from '@/components/MenuBrand'
 
 export default function PasswordRecovery({ reset }: { reset: boolean }) {
   const [token] = useState(() => new URLSearchParams(window.location.search).get('token') ?? '')

@@ -2,6 +2,14 @@
 
 Carta digital y sistema de gestión con React, TypeScript, Express, PostgreSQL y Better Auth.
 
+## Estructura del proyecto
+
+- `src/features/dashboard`: panel y secciones de gestión; `src/features/auth`: recuperación de contraseña.
+- `src/components` y `src/lib`: componentes y utilidades compartidas del frontend.
+- `src/assets`: imágenes de la aplicación y logo original.
+- `server/menu`: rutas, caché, migración y gestión de fotos de la carta. Los archivos restantes de `server` contienen el arranque, autenticación, configuración y equipo.
+- `tests`: pruebas del backend y del navegador; `docs`: documentación de despliegue.
+
 ## Desarrollo local
 
 Requisito: Docker con Compose en ejecución. Node.js y pnpm solo son necesarios para las pruebas o para ejecutar la aplicación fuera de Docker.

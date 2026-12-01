@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { cachedMenu, invalidateMenuCache } from '../server/menu-cache.js'
+import { cachedMenu, invalidateMenuCache } from '../server/menu/menu-cache.js'
 
 test('la caché agrupa lecturas e invalida datos incluso con consultas pendientes', async () => {
   invalidateMenuCache()

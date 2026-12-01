@@ -3,8 +3,8 @@ import { json, raw, Router } from 'express'
 import { fromNodeHeaders } from 'better-auth/node'
 import { z } from 'zod'
 import sharp from 'sharp'
-import { auth, pool } from './auth.js'
-import { config } from './config.js'
+import { auth, pool } from '../auth.js'
+import { config } from '../config.js'
 import { cachedMenu, invalidateMenuCache } from './menu-cache.js'
 import { readBunnyPhoto, uploadBunnyPhotos, usesBunny } from './photo-storage.js'
 import { attachManagedPhoto, cleanupDeletedPhotos, enqueueUnusedPhotos, validateManagedPhoto } from './photo-cleanup.js'
@@ -18,10 +18,11 @@ const productFields = z.object({
   priceCents: z.number().int().min(0).max(2147483647),
   image: imageSchema,
   favorite: z.boolean(),
+  visible: z.boolean(),
 }).strict()
 const categoryFields = z.object({ name: nameSchema, favorite: z.boolean() }).strict()
 const directionSchema = z.object({ direction: z.enum(['up', 'down']) }).strict()
-const productColumns = 'id, name, description, price_cents AS "priceCents", image_url AS image, note, favorite, position'
+const productColumns = 'id, name, description, price_cents AS "priceCents", image_url AS image, note, favorite, visible, position'
 const categoryColumns = 'id, name, favorite, position'
 const qrKey = scryptSync(config.secret, 'il-dolce-qr-v1', 32)
 function encryptPassword(value: string) {
@@ -63,7 +64,7 @@ publicMenu.get('/categories/:id/products', async (req, res) => {
   if (!id.success) return res.status(400).json({ error: 'Categoría inválida.' })
   const products = await cachedMenu(`products:${id.data}`, async () => {
     const exists = await pool.query('SELECT 1 FROM menu_categories WHERE id = $1', [id.data])
-    return exists.rowCount ? (await pool.query(`SELECT ${productColumns} FROM menu_products WHERE category_id = $1 ORDER BY position`, [id.data])).rows : null
+    return exists.rowCount ? (await pool.query(`SELECT ${productColumns} FROM menu_products WHERE category_id = $1 AND visible ORDER BY position`, [id.data])).rows : null
   })
   if (!products) return res.status(404).json({ error: 'Categoría no encontrada.' })
   res.set('Cache-Control', 'public, no-cache')
@@ -162,7 +163,7 @@ adminMenu.get('/', async (_req, res) => {
     SELECT c.id, c.name, c.favorite, c.position,
       COALESCE(jsonb_agg(jsonb_build_object(
         'id', p.id, 'name', p.name, 'description', p.description, 'priceCents', p.price_cents,
-        'image', p.image_url, 'note', p.note, 'favorite', p.favorite, 'position', p.position
+        'image', p.image_url, 'note', p.note, 'favorite', p.favorite, 'visible', p.visible, 'position', p.position
       ) ORDER BY p.position) FILTER (WHERE p.id IS NOT NULL), '[]'::jsonb) AS items
     FROM menu_categories c LEFT JOIN menu_products p ON p.category_id = c.id
     GROUP BY c.id ORDER BY c.position
@@ -219,7 +220,7 @@ adminMenu.delete('/categories/:id', async (req, res) => {
   return res.json({ cleanupPending: await cleanupDeletedPhotos(keys) })
 })
 adminMenu.post('/products', async (req, res) => {
-  const data = productFields.omit({ favorite: true }).extend({ categoryId: idSchema }).safeParse(req.body)
+  const data = productFields.omit({ favorite: true, visible: true }).extend({ categoryId: idSchema }).safeParse(req.body)
   if (!data.success) return res.status(400).json({ error: 'Revisá el nombre, la descripción (máximo 160 caracteres), el precio y la URL de la foto.' })
   const client = await pool.connect()
   try {
@@ -252,8 +253,8 @@ adminMenu.patch('/products/:id', async (req, res) => {
     if (!previous.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Producto no encontrado.' }) }
     const result = await client.query(`UPDATE menu_products SET name = COALESCE($2, name), description = COALESCE($3, description),
       price_cents = COALESCE($4, price_cents), image_url = CASE WHEN $5 THEN $6 ELSE image_url END,
-      favorite = COALESCE($7, favorite) WHERE id = $1 RETURNING ${productColumns}`,
-    [id.data, value.name ?? null, value.description ?? null, value.priceCents ?? null, Object.hasOwn(value, 'image'), value.image ?? null, value.favorite ?? null])
+      favorite = COALESCE($7, favorite), visible = COALESCE($8, visible) WHERE id = $1 RETURNING ${productColumns}`,
+    [id.data, value.name ?? null, value.description ?? null, value.priceCents ?? null, Object.hasOwn(value, 'image'), value.image ?? null, value.favorite ?? null, value.visible ?? null])
     product = result.rows[0]
     if (Object.hasOwn(value, 'image')) {
       await attachManagedPhoto(client, value.image)

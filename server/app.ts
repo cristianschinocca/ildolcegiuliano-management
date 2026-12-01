@@ -5,7 +5,7 @@ import { toNodeHandler } from 'better-auth/node'
 import { fileURLToPath } from 'node:url'
 import { resolve } from 'node:path'
 import { auth, pool } from './auth.js'
-import { publicMenu, adminMenu } from './menu-routes.js'
+import { publicMenu, adminMenu } from './menu/menu-routes.js'
 import { teamRoutes } from './team-routes.js'
 import { recoveryAvailable } from './mailer.js'
 

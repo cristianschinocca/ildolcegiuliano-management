@@ -1,8 +1,8 @@
 import { memo, useEffect, useState } from 'react'
 import { create } from 'qrcode'
 import { BookOpen, Download, QrCode, Save, Wifi } from 'lucide-react'
-import { menuApi } from './lib/menu-api'
-import type { QrSettings as Values } from './lib/menu-api'
+import { menuApi } from '@/lib/menu-api'
+import type { QrSettings as Values } from '@/lib/menu-api'
 
 // Iconos basados en Lucide (ISC), incrustados para que el SVG descargado sea autónomo.
 function qrIcon(paths: string) {
