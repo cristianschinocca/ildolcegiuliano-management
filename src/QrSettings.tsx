@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { QRCodeSVG } from 'qrcode.react'
+import { memo, useEffect, useState } from 'react'
+import { create } from 'qrcode'
 import { BookOpen, Download, QrCode, Save, Wifi } from 'lucide-react'
 import { menuApi } from './lib/menu-api'
 import type { QrSettings as Values } from './lib/menu-api'
@@ -10,15 +10,36 @@ function qrIcon(paths: string) {
   return `data:image/svg+xml,${encodeURIComponent(svg)}`
 }
 const qrIcons = {
-  menu: qrIcon('<path d="M8 2v2M13 2v2"/><path d="M5 8h13v8a5 5 0 0 1-5 5h-3a5 5 0 0 1-5-5z" fill="white" stroke="none"/><path d="M18 9h1a3 3 0 0 1 0 6h-1"/>'),
+  menu: qrIcon('<path d="M8 3v2M12 3v2"/><path d="M4 8h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z" fill="white" stroke="none"/><path d="M17 9h2a3 3 0 0 1 0 6h-2M3 21h16"/>'),
   wifi: qrIcon('<path d="M2 8.82a15 15 0 0 1 20 0M5 12.859a10 10 0 0 1 14 0M8.5 16.429a5 5 0 0 1 7 0" stroke-width="3"/><circle cx="12" cy="20" r="1.7" fill="white" stroke="none"/>'),
 }
-function StyledQr({ id, value, icon, label }: { id: string; value: string; icon: string; label: string }) {
+const StyledQr = memo(function StyledQr({ id, value, icon, label, compact = false }: { id: string; value: string; icon: string; label: string; compact?: boolean }) {
+  const { modules } = create(value, { errorCorrectionLevel: 'H' })
+  const size = modules.size
+  const margin = 4
+  const logoSize = Math.max(compact ? 5 : 7, Math.floor(size * (compact ? .13 : .17)) | 1)
+  const logoStart = (size - logoSize) / 2
+  const eyes = [[0, 0], [size - 7, 0], [0, size - 7]]
+  const cells = []
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      if (!modules.get(y, x) || eyes.some(([ex, ey]) => x >= ex && x < ex + 7 && y >= ey && y < ey + 7)) continue
+      if (x >= logoStart && x < logoStart + logoSize && y >= logoStart && y < logoStart + logoSize) continue
+      cells.push(<rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} rx={.22}/>)
+    }
+  }
   return <svg id={id} className="qr-code" viewBox="0 0 224 224" xmlns="http://www.w3.org/2000/svg" role="img" aria-label={label}>
-    <rect x="1" y="1" width="222" height="222" rx="16" fill="white" stroke="#155d89" strokeWidth="2"/>
-    <QRCodeSVG x={12} y={12} value={value} size={200} marginSize={4} level="H" imageSettings={{ src: icon, width: 34, height: 34, excavate: false }} aria-hidden="true"/>
+    <rect width="224" height="224" rx="16" fill="white"/>
+    <svg x={8} y={8} width={208} height={208} viewBox={`0 0 ${size + margin * 2} ${size + margin * 2}`} aria-hidden="true">
+      <g transform={`translate(${margin} ${margin})`} fill="#102b3b">
+        {cells}
+        {eyes.map(([x, y]) => <g key={`${x}-${y}`}><rect x={x} y={y} width={7} height={7} rx={1.5}/><rect x={x + 1} y={y + 1} width={5} height={5} rx={.9} fill="white"/><rect x={x + 2} y={y + 2} width={3} height={3} rx={.6}/></g>)}
+        <rect x={logoStart - .25} y={logoStart - .25} width={logoSize + .5} height={logoSize + .5} rx={1} fill="white"/>
+        <image href={icon} x={logoStart + .35} y={logoStart + .35} width={logoSize - .7} height={logoSize - .7}/>
+      </g>
+    </svg>
   </svg>
-}
+})
 
 function escapeWifi(value: string) { return value.replace(/[\\;,:\"]/g, '\\$&') }
 function downloadQr(id: string, filename: string) {
@@ -30,6 +51,9 @@ function downloadQr(id: string, filename: string) {
 }
 const empty: Values = { menuUrl: '', ssid: '', security: 'WPA', password: '' }
 function normalized(values: Values): Values { return { ...values, password: values.security === 'nopass' ? '' : values.password } }
+function wifiPayload(values: Values) {
+  return values.ssid.trim() && (values.security === 'nopass' || values.password) ? `WIFI:T:${values.security};S:${escapeWifi(values.ssid)};${values.security === 'nopass' ? '' : `P:${escapeWifi(values.password)};`};` : ''
+}
 export default function QrSettings() {
   const [values, setValues] = useState<Values>(empty)
   const [savedValues, setSavedValues] = useState<Values>(empty)
@@ -43,7 +67,7 @@ export default function QrSettings() {
   useEffect(() => {
     const controller = new AbortController()
     setLoading(true); setError(''); setLoaded(false)
-    menuApi.qr(controller.signal).then(result => { setValues(result); setSavedValues(normalized(result)); setLoaded(true) }).catch(() => { if (!controller.signal.aborted) setError('No se pudo cargar la configuración.') }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
+    menuApi.qr(controller.signal).then(result => { setValues(result); setSavedValues(normalized(result)); setGeneratedWifi(wifiPayload(result)); setLoaded(true) }).catch(() => { if (!controller.signal.aborted) setError('No se pudo cargar la configuración.') }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
   }, [retry])
   function change(next: Partial<Values>) { setValues(current => ({ ...current, ...next })); setGeneratedWifi(''); setMessage('') }
@@ -58,7 +82,7 @@ export default function QrSettings() {
   }
   const menuUrl = new URL('/', window.location.href).href
   const isLocal = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)
-  const wifiValue = values.ssid.trim() && (values.security === 'nopass' || values.password) ? `WIFI:T:${values.security};S:${escapeWifi(values.ssid)};${values.security === 'nopass' ? '' : `P:${escapeWifi(values.password)};`};` : ''
+  const wifiValue = wifiPayload(values)
   return <><div className="admin-page-heading"><div><h1>Códigos QR</h1><p>Creá códigos para compartir la carta y la conexión Wi-Fi.</p></div>{loaded && <button className="admin-primary" disabled={saving || !changed} onClick={() => { void save() }}><Save size={16} aria-hidden="true"/> {saving ? 'Guardando…' : 'Guardar configuración'}</button>}</div>
     {loading ? <p role="status">Cargando configuración…</p> : <>{error && <div className="form-message" role="alert">{error} <button className="admin-secondary" onClick={() => setRetry(value => value + 1)}>Volver a cargar</button></div>}{message && <p className="settings-message" role="status">{message}</p>}
     {loaded && <div className="qr-grid">
@@ -82,7 +106,7 @@ export default function QrSettings() {
         <select id="wifi-security" value={values.security} disabled={saving} onChange={e => change({ security: e.target.value as Values['security'] })}><option value="WPA">WPA/WPA2/WPA3</option><option value="WEP">WEP</option><option value="nopass">Red abierta</option></select>
         {values.security !== 'nopass' && <><label htmlFor="wifi-password">Contraseña de la red</label><input id="wifi-password" type="password" value={values.password} maxLength={63} disabled={saving} onChange={e => change({ password: e.target.value })} autoComplete="off"/></>}
         <div className="qr-generate"><button type="button" className="admin-primary" disabled={!wifiValue} onClick={() => setGeneratedWifi(wifiValue)}><QrCode size={16} aria-hidden="true"/> Generar QR</button><p>Guardá la configuración para conservar los datos de la red.</p></div>
-        {generatedWifi ? <div className="qr-preview"><StyledQr id="wifi-qr" value={generatedWifi} icon={qrIcons.wifi} label="QR de Wi-Fi"/><div className="qr-preview-copy"><strong>Listo para compartir</strong><p>El código contiene la contraseña de la red.</p><button className="admin-secondary" onClick={() => downloadQr('wifi-qr', 'qr-wifi.svg')}><Download size={16} aria-hidden="true"/> Descargar QR</button></div></div> : <div className="qr-placeholder">Generá el QR para poder descargarlo.</div>}
+        {generatedWifi ? <div className="qr-preview"><StyledQr compact id="wifi-qr" value={generatedWifi} icon={qrIcons.wifi} label="QR de Wi-Fi"/><div className="qr-preview-copy"><strong>Listo para compartir</strong><p>El código contiene la contraseña de la red.</p><button className="admin-secondary" onClick={() => downloadQr('wifi-qr', 'qr-wifi.svg')}><Download size={16} aria-hidden="true"/> Descargar QR</button></div></div> : <div className="qr-placeholder">Generá el QR para poder descargarlo.</div>}
       </section>
     </div>}</>}
   </>

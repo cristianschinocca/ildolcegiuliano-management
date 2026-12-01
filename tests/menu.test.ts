@@ -504,6 +504,9 @@ test('la carta persiste productos y solo admite cambios autenticados', { timeout
       await assertDownloadedQrScans('QR de Wi-Fi', 'WIFI:T:WPA;S:Red actualizada;P:clave-de-prueba;;')
       await page.screenshot({ path: '/tmp/ildolce-qr-mobile.png', fullPage: true })
       await page.setViewportSize({ width: 1440, height: 900 })
+      const qrPanels = await page.locator('.qr-panel').evaluateAll(panels => panels.map(panel => ({ height: panel.getBoundingClientRect().height, previewTop: panel.querySelector('.qr-preview')!.getBoundingClientRect().top })))
+      assert.ok(Math.abs(qrPanels[0].height - qrPanels[1].height) < 1)
+      assert.ok(Math.abs(qrPanels[0].previewTop - qrPanels[1].previewTop) < 1)
       await page.screenshot({ path: '/tmp/ildolce-qr-desktop.png', fullPage: true })
       await page.setViewportSize({ width: 390, height: 850 })
       const firstQr = await page.locator('#wifi-qr').innerHTML()
@@ -519,7 +522,8 @@ test('la carta persiste productos y solo admite cambios autenticados', { timeout
       await page.getByRole('button', { name: 'Códigos QR' }).click()
       await expect(page.getByLabel('Nombre de la red')).toHaveValue('Red actualizada')
       await expect(page.getByLabel('Contraseña de la red')).toHaveValue('clave-de-prueba')
-      await expect(page.locator('#wifi-qr')).toHaveCount(0)
+      await expect(page.locator('#wifi-qr')).toBeVisible()
+      await assertQrScans('#wifi-qr', 'WIFI:T:WPA;S:Red actualizada;P:clave-de-prueba;;')
       const longSsid = `${'A'.repeat(31)};`
       const longPassword = `${'B'.repeat(62)}\\`
       await page.getByLabel('Nombre de la red').fill(longSsid)

@@ -11,16 +11,10 @@ import { Button } from './components/ui/button'
 import { authClient } from './lib/auth-client'
 import PasswordRecovery from './PasswordRecovery'
 import localIlustrativo from './assets/local-ilustrativo.webp'
-import logoMenu from './assets/logo-menu.webp'
+import MenuBrand from './components/MenuBrand'
 import './style.css'
 import './menu.css'
 
-function Brand() {
-  return <a href="/" className="brand" aria-label="Il Dolce Giuliano, ir al inicio"><span>IL DOLCE</span><strong>GIULIANO</strong></a>
-}
-function MenuBrand() {
-  return <a href="/" className="menu-brand" aria-label="Il Dolce Giuliano, ir al inicio"><img src={logoMenu} alt="" width="2160" height="725"/></a>
-}
 function Header() {
   return <header className="site-header"><div className="header-inner"><MenuBrand/><a className="staff-link" href="#contacto"><MapPin size={17} aria-hidden="true"/> Cómo llegar</a></div></header>
 }
@@ -122,11 +116,11 @@ function LoginPage() {
   }
 
   return <main className="login-page">
-    <header className="login-top"><Brand/><a href="/" className="back-link"><ArrowLeft size={17} aria-hidden="true"/> Volver a la carta</a></header>
+    <header className="login-top"><MenuBrand/><a href="/" className="back-link"><ArrowLeft size={17} aria-hidden="true"/> Volver a la carta</a></header>
     <div className="login-layout">
       <m.section className="login-panel" aria-labelledby="login-title" initial={reducedMotion ? false : { opacity: 0.85, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}>
         <div className="login-form-wrap">
-          <div className="login-card-heading"><span className="login-icon" aria-hidden="true"><LockKeyhole size={21}/></span><div><p>IL DOLCE GIULIANO</p><span>Sistema de gestión</span></div></div>
+          <div className="login-card-heading"><span className="login-icon" aria-hidden="true"><LockKeyhole size={21}/></span><p>Acceso para el equipo</p></div>
           <h1 id="login-title">Iniciar sesión</h1>
           <p className="login-subtitle">Ingresá con tu cuenta de personal para continuar.</p>
           <form onSubmit={submit}>
