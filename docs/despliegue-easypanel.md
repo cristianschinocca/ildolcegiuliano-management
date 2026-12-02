@@ -8,6 +8,8 @@ Esta guía usa un servicio App y otro PostgreSQL 17 en el mismo proyecto. El `co
 2. En **Credentials**, copiá la URL **interna** para usarla como `DATABASE_URL`. Dejá **Expose** desactivado: el puerto 5432 no necesita publicarse. La red interna no cifra por sí misma las conexiones; evaluá TLS si la infraestructura lo requiere.
 3. Si vas a trasladar datos existentes, restaurá una copia verificada en esta base antes de iniciar la aplicación. El servicio nuevo no contiene automáticamente los datos del entorno local. Hacé primero un ensayo de restauración en una base aislada. No ejecutes la restauración sobre datos que deban conservarse.
 
+Si la imagen oficial de PostgreSQL 17 todavía no incluye parches de Alpine, `Dockerfile.postgres` permite construir una imagen corregida con `docker build --pull -f Dockerfile.postgres -t ildolce-postgres:17-security-20261202 .`. En este VPS de un solo nodo, configurá esa etiqueta en Advanced del servicio PostgreSQL. La imagen es local: conservá el Dockerfile y reconstruí la etiqueta antes de restaurar en otro servidor o si se elimina la imagen. Antes de actualizarla, verificá una copia restaurable; los avisos de `gosu` requieren evaluación por separado.
+
 ## 2. Crear la aplicación
 
 1. Creá un servicio **App** en el mismo proyecto. En **Source**, elegí **GitHub**, conectá el repositorio `cristianschinocca/ildolcegiuliano-management`, elegí la rama que querés desplegar y usá `/` como Build Path. Para repositorios privados configurá el acceso de GitHub en Easypanel.
