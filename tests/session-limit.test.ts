@@ -32,6 +32,7 @@ test('limita sesiones activas globales y permite reemplazarlas de forma segura',
     const email = `session-${randomUUID()}@example.com`
     const password = 'temporary-session-test-password'
     await setupAuth.api.signUpEmail({ body: { email, password, name: 'Prueba' } })
+    await pool.query(`UPDATE "user" SET team_role = 'owner' WHERE email = $1`, [email])
     const otherEmail = `other-${randomUUID()}@example.com`
     await setupAuth.api.signUpEmail({ body: { email: otherEmail, password, name: 'Otra cuenta' } })
     server = (await import('../server/app.js')).createApp().listen(0, '127.0.0.1')
