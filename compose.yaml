@@ -33,6 +33,7 @@ services:
     volumes:
       - ./src:/app/src
       - ./server:/app/server
+      - ./public:/app/public:ro
       - ./index.html:/app/index.html
       - ./vite.config.ts:/app/vite.config.ts
     command: sh -c 'pnpm db:migrate && exec pnpm dev'

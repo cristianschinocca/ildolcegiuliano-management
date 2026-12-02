@@ -8,6 +8,7 @@ export type MenuProduct = {
   favorite: boolean
   visible: boolean
   position: number
+  categoryId?: string
 }
 export type MenuCategory = { id: string; name: string; favorite: boolean; position: number }
 export type AdminCategory = MenuCategory & { items: MenuProduct[] }
@@ -38,6 +39,7 @@ export const menuApi = {
   admin: (signal?: AbortSignal) => request<AdminCategory[]>('/api/admin/menu', { signal }),
   adminCategories: (signal?: AbortSignal) => request<AdminCategorySummary[]>('/api/admin/menu/categories', { signal }),
   adminProducts: (id: string, offset = 0, signal?: AbortSignal) => request<MenuProduct[]>(`/api/admin/menu/categories/${encodeURIComponent(id)}/products?offset=${offset}`, { signal }),
+  searchAdminProducts: (categoryId: string, q: string, offset = 0, signal?: AbortSignal) => request<{ items: MenuProduct[]; total: number }>(`/api/admin/menu/products?${new URLSearchParams({ categoryId, q, offset: String(offset) })}`, { signal }),
   createCategory: (name: string) => write<AdminCategory>('/api/admin/menu/categories', 'POST', { name }),
   updateCategory: (id: string, body: Partial<Pick<MenuCategory, 'name' | 'favorite'>>) => write<MenuCategory>(`/api/admin/menu/categories/${encodeURIComponent(id)}`, 'PATCH', body),
   deleteCategory: (id: string, expectedIds: string[]) => request<{ cleanupPending: boolean }>(`/api/admin/menu/categories/${encodeURIComponent(id)}`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ expectedIds }) }),

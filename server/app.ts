@@ -78,6 +78,10 @@ export function createApp() {
 
   if (process.env.NODE_ENV === 'production') {
     const dist = resolve(fileURLToPath(new URL('../dist', import.meta.url)))
+    app.use(['/dashboard', '/login', '/recuperar', '/restablecer'], (_request, response, next) => {
+      response.set('X-Robots-Tag', 'noindex, nofollow')
+      next()
+    })
     app.use(express.static(dist, { setHeaders(response, filePath) {
       if (filePath.endsWith('.html')) response.setHeader('Cache-Control', 'no-cache')
       else if (/[/\\]assets[/\\].+-[A-Za-z0-9_-]{8,}\.[^/\\]+$/.test(filePath)) response.setHeader('Cache-Control', 'public, max-age=31536000, immutable')

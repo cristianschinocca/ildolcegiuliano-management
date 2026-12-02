@@ -80,3 +80,96 @@ body:has(.menu-section) footer p{color:#d8e8f0}
   .menu-section .price{font-size:15px}
 }
 @media(prefers-reduced-motion:reduce){.menu-section .item-photo .item-image{transition:none}}
+
+/* Navegación pública y acceso al equipo. */
+.site-header .header-inner{gap:20px}
+.site-header .staff-link,.login-page .login-top .back-link{
+  min-height:44px;padding:0 14px;border:1px solid rgba(255,255,255,.2);border-radius:9px;
+  color:#fff;transition:background-color .2s ease,border-color .2s ease,transform .2s ease
+}
+.site-header .staff-link svg,.login-page .login-top .back-link svg,.footer-access svg,.login-page .submit-button svg{
+  flex:none;transition:transform .25s cubic-bezier(.16,1,.3,1)
+}
+body:has(.menu-section) .site-footer{display:block;padding:0 32px;background:#123f60}
+.site-footer-inner{width:100%;max-width:1236px;min-height:112px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:24px}
+.site-footer-brand{display:flex;align-items:center;gap:22px;min-width:0}
+body:has(.menu-section) .site-footer-brand p{margin:0;padding-left:22px;border-left:1px solid rgba(255,255,255,.22);color:#d8e8f0;font-size:13px;line-height:1.5}
+.site-footer .footer-access{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:44px;padding:0 14px;border:1px solid rgba(255,255,255,.24);border-radius:9px;color:#fff;font-size:13px;font-weight:600;transition:background-color .2s ease,border-color .2s ease,transform .2s ease}
+.site-header .staff-link:focus-visible,.login-page .login-top .back-link:focus-visible,.site-footer .footer-access:focus-visible{outline:3px solid #b7e2fa;outline-offset:3px}
+.login-page .submit-button{transition:background-color .2s ease,box-shadow .2s ease,transform .2s ease}
+@media(hover:hover){
+  .site-header .staff-link:hover,.login-page .login-top .back-link:hover,.site-footer .footer-access:hover{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.42);color:#fff}
+  .site-header .staff-link:hover svg{transform:translateY(-2px)}
+  .login-page .login-top .back-link:hover svg{transform:translateX(-4px)}
+  .site-footer .footer-access:hover .footer-access-arrow,.login-page .submit-button:not(:disabled):hover svg{transform:translateX(4px)}
+  .login-page .submit-button:not(:disabled):hover{box-shadow:0 6px 16px rgba(21,93,137,.18)}
+}
+.site-header .staff-link:active,.login-page .login-top .back-link:active,.site-footer .footer-access:active,.login-page .submit-button:not(:disabled):active{transform:scale(.97)}
+@media(max-width:600px){
+  /* Compensa el espacio transparente del archivo del logo. */
+  .site-header .menu-brand{margin-left:-10px}
+  .site-header .staff-link,.login-page .login-top .back-link{padding:0 10px;font-size:12px}
+  body:has(.menu-section) .site-footer{padding:28px 20px 32px}
+  .site-footer-inner{min-height:0;align-items:center;flex-direction:column;gap:20px}
+  .site-footer-brand{flex-direction:column;gap:4px;text-align:center}
+  body:has(.menu-section) .site-footer-brand p{display:block;padding:0;border:0;font-size:12px}
+  .site-footer .footer-access{width:auto;max-width:100%;justify-content:center;padding:0 16px}
+}
+@media(max-width:360px){
+  .login-page .login-top .menu-brand img{width:112px}
+  .login-page .login-top .back-link{gap:6px;white-space:nowrap}
+  body:has(.menu-section) .site-footer-brand .menu-brand img{width:120px}
+}
+@media(prefers-reduced-motion:reduce){
+  .site-header .staff-link,.login-page .login-top .back-link,.site-footer .footer-access,.login-page .submit-button,
+  .site-header .staff-link svg,.login-page .login-top .back-link svg,.footer-access svg,.login-page .submit-button svg{transition:none}
+  .site-header .staff-link:active,.login-page .login-top .back-link:active,.site-footer .footer-access:active,.login-page .submit-button:not(:disabled):active,
+  .site-header .staff-link:hover svg,.login-page .login-top .back-link:hover svg,.site-footer .footer-access:hover .footer-access-arrow,.login-page .submit-button:not(:disabled):hover svg{transform:none}
+}
+
+/* From Uiverse.io by cssbuttons-io - https://uiverse.io/cssbuttons-io/friendly-dragon-76
+   MIT License, Copyright (c) cssbuttons-io (cssbuttons.io) */
+.uiverse-button-motion{position:relative;isolation:isolate;transition:transform .2s,box-shadow .2s,background-color .2s,border-color .2s}
+.uiverse-button-motion::after{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:#fff;pointer-events:none;opacity:0;transition:transform .4s,opacity .4s}
+.login-page .submit-button.uiverse-button-motion::after{background:#155d89}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){
+  .site-header .uiverse-button-motion:hover,.login-page .login-top .uiverse-button-motion:hover,.site-footer .uiverse-button-motion:hover,.login-page .submit-button.uiverse-button-motion:not(:disabled):hover{transform:translateY(-3px);box-shadow:0 10px 20px rgba(0,0,0,.2)}
+  .uiverse-button-motion:hover::after{animation:uiverse-button-pulse .4s ease-out forwards}
+  .site-header .uiverse-button-motion:active,.login-page .login-top .uiverse-button-motion:active,.site-footer .uiverse-button-motion:active,.login-page .submit-button.uiverse-button-motion:not(:disabled):active{transform:translateY(-1px);box-shadow:0 5px 10px rgba(0,0,0,.2)}
+}
+@keyframes uiverse-button-pulse{from{opacity:.35;transform:scale(1)}to{opacity:0;transform:scaleX(1.4) scaleY(1.6)}}
+@media(prefers-reduced-motion:reduce){.uiverse-button-motion,.uiverse-button-motion::after{transition:none}.uiverse-button-motion::after{display:none}}
+
+/* From Uiverse.io by tirth_5172 - https://uiverse.io/tirth_5172/yellow-pug-84
+   MIT License, Copyright (c) tirth_5172 (Tirth Keraliya) */
+.site-footer .directions-border-button{position:relative;overflow:hidden;border:0;border-radius:8px}
+.directions-border-content{position:relative;z-index:2;display:inline-flex;align-items:center;gap:8px}
+.directions-border-shine{position:absolute;z-index:1;top:0;left:-75%;width:50%;height:100%;background:rgba(255,255,255,.2);transform:rotate(12deg);filter:blur(12px);transition:left 1s ease-in-out;pointer-events:none}
+.directions-border-edge{position:absolute;width:50%;border-color:#d4edf9;border-style:solid;border-width:0;pointer-events:none;transition:height .3s ease-in-out}
+.directions-border-top-left{top:0;left:0;height:20%;border-top-width:2px;border-left-width:2px;border-top-left-radius:8px}
+.directions-border-top-right{top:0;right:0;height:60%;border-top-width:2px;border-right-width:2px;border-top-right-radius:8px}
+.directions-border-bottom-left{bottom:0;left:0;height:60%;border-bottom-width:2px;border-left-width:2px;border-bottom-left-radius:8px}
+.directions-border-bottom-right{bottom:0;right:0;height:20%;border-bottom-width:2px;border-right-width:2px;border-bottom-right-radius:8px}
+@media(hover:hover){
+  .site-footer .directions-border-button:hover .directions-border-shine{left:125%}
+  .site-footer .directions-border-button:hover .directions-border-top-right,.site-footer .directions-border-button:hover .directions-border-bottom-left{height:90%}
+  .site-footer .directions-border-button:hover svg{transform:none}
+}
+@media(prefers-reduced-motion:reduce){.directions-border-shine,.directions-border-edge{transition:none}.directions-border-shine{display:none}}
+
+/* From Uiverse.io by CristianMontoya98 - https://uiverse.io/CristianMontoya98/nasty-fish-9
+   MIT License, Copyright (c) CristianMontoya98 (Cristian Montoya) */
+.login-page .login-sweep-button{position:relative;isolation:isolate;overflow:hidden;background:#155d89;color:#fff}
+.login-page .login-sweep-button::after{content:"";position:absolute;z-index:-1;inset:0 -20%;background:#123f60;transform:skewX(-45deg) scale(0,1);transition:transform .5s}
+@media(hover:hover){
+  .login-page .login-sweep-button:not(:disabled):hover{background:#155d89;color:#fff}
+  .login-page .login-sweep-button:not(:disabled):hover::after{transform:skewX(-45deg) scale(1,1)}
+}
+@media(prefers-reduced-motion:reduce){.login-page .login-sweep-button::after{transition:none}}
+
+/* From Uiverse.io by anniekoop - https://uiverse.io/anniekoop/nasty-impala-89
+   MIT License, Copyright (c) anniekoop (Annie Koop) */
+.login-page .login-panel .login-shadow-input{border-color:#9bc2d8;box-shadow:2.5px 3px 0 #d2e7f2;transition:border-color .25s ease,box-shadow .25s ease}
+.login-page .login-panel .login-shadow-input:focus{border-color:#155d89;box-shadow:5.5px 7px 0 #b5d9eb}
+.login-page .login-panel .login-shadow-input:focus-visible{outline:2px solid #155d89;outline-offset:2px}
+@media(prefers-reduced-motion:reduce){.login-page .login-panel .login-shadow-input{transition:none}}

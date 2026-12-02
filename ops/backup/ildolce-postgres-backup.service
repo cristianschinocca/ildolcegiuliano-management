@@ -1,0 +1,13 @@
+[Unit]
+Description=Backup lógico de PostgreSQL de Il Dolce Giuliano
+Requires=docker.service
+After=docker.service
+StartLimitIntervalSec=1d
+StartLimitBurst=3
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/ildolce-postgres-backup
+ExecStartPost=/usr/bin/python3 /usr/local/sbin/ildolce-bunny-backup
+Restart=on-failure
+RestartSec=5min

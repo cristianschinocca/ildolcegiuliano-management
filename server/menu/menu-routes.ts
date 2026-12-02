@@ -9,6 +9,7 @@ import { cachedMenu, invalidateMenuCache } from './menu-cache.js'
 import { readBunnyPhoto, uploadBunnyPhotos, usesBunny } from './photo-storage.js'
 import { attachManagedPhoto, cleanupDeletedPhotos, enqueueUnusedPhotos, validateManagedPhoto } from './photo-cleanup.js'
 
+const PRODUCT_PAGE_SIZE = 8
 const idSchema = z.uuid()
 const nameSchema = z.string().trim().min(1).max(100)
 const imageSchema = z.string().trim().max(2048).refine(value => /^\/api\/menu\/photos\/[0-9a-f-]{36}$/.test(value) || (URL.canParse(value) && ['http:', 'https:'].includes(new URL(value).protocol)), 'La foto debe ser una URL HTTP o HTTPS válida').nullable()
@@ -152,11 +153,31 @@ adminMenu.get('/categories/:id/products', async (req, res) => {
   if (!id.success || !offset.success) return res.status(400).json({ error: 'Categoría o página inválida.' })
   const products = await cachedMenu(`admin:products:${id.data}:${offset.data}`, async () => {
     const exists = await pool.query('SELECT 1 FROM menu_categories WHERE id = $1', [id.data])
-    return exists.rowCount ? (await pool.query(`SELECT ${productColumns} FROM menu_products WHERE category_id = $1 ORDER BY position, id LIMIT 10 OFFSET $2`, [id.data, offset.data])).rows : null
+    return exists.rowCount ? (await pool.query(`SELECT ${productColumns} FROM menu_products WHERE category_id = $1 ORDER BY position, id LIMIT ${PRODUCT_PAGE_SIZE} OFFSET $2`, [id.data, offset.data])).rows : null
   })
   if (!products) return res.status(404).json({ error: 'Categoría no encontrada.' })
   res.set('Cache-Control', 'private, no-cache')
   return res.json(products)
+})
+adminMenu.get('/products', async (req, res) => {
+  const parsed = z.object({
+    categoryId: z.union([z.literal('all'), z.uuid()]).default('all'),
+    q: z.string().trim().max(100).default(''),
+    offset: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().max(50000)).default(0),
+  }).safeParse(req.query)
+  if (!parsed.success) return res.status(400).json({ error: 'Búsqueda o página inválida.' })
+  const { categoryId, q, offset } = parsed.data
+  const result = await cachedMenu(`admin:search:${JSON.stringify([categoryId, q, offset])}`, async () => {
+    const params = [categoryId === 'all' ? null : categoryId, q]
+    const where = `($1::uuid IS NULL OR p.category_id = $1::uuid) AND strpos(lower(p.name), lower($2)) > 0`
+    const count = await pool.query(`SELECT count(*)::int AS total FROM menu_products p WHERE ${where}`, params)
+    const items = await pool.query(`SELECT p.id, p.name, p.description, p.price_cents AS "priceCents", p.image_url AS image, p.note, p.favorite, p.visible, p.position, p.category_id AS "categoryId"
+      FROM menu_products p JOIN menu_categories c ON c.id = p.category_id WHERE ${where}
+      ORDER BY c.position, c.id, p.position, p.id LIMIT ${PRODUCT_PAGE_SIZE} OFFSET $3`, [...params, offset])
+    return { items: items.rows, total: count.rows[0].total as number }
+  })
+  res.set('Cache-Control', 'private, no-cache')
+  return res.json(result)
 })
 adminMenu.get('/', async (_req, res) => {
   const categories = await cachedMenu('admin', async () => (await pool.query(`

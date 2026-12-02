@@ -4,7 +4,7 @@ import { Pool } from 'pg'
 import { config } from './config.js'
 import { recoveryAvailable, sendPasswordReset } from './mailer.js'
 
-export const pool = new Pool({ connectionString: config.databaseUrl, connectionTimeoutMillis: 2500 })
+export const pool = new Pool({ connectionString: config.databaseUrl, max: 5, connectionTimeoutMillis: 2500 })
 pool.on('error', () => console.error('Se perdió una conexión inactiva con PostgreSQL.'))
 
 // Solo el script local de inicialización crea una instancia que permite el registro.
