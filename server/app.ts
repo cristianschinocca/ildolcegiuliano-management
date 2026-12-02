@@ -46,8 +46,13 @@ export function createApp() {
   app.use('/api/auth', (_request, response, next) => { response.set('Cache-Control', 'no-store'); next() })
   app.use('/api/auth/sign-in/email', rateLimit({ windowMs: 60_000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false, message: { message: 'Demasiados intentos. Intentá nuevamente más tarde.' } }))
   app.use('/api/auth/change-password', rateLimit({ windowMs: 60_000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false, message: { message: 'Demasiados intentos. Intentá nuevamente más tarde.' } }))
-  app.use('/api/auth/request-password-reset', rateLimit({ windowMs: 60_000, limit: 5, standardHeaders: 'draft-8', legacyHeaders: false, message: { message: 'Demasiados intentos. Intentá nuevamente más tarde.' } }))
-  app.use('/api/auth/reset-password', rateLimit({ windowMs: 60_000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false, message: { message: 'Demasiados intentos. Intentá nuevamente más tarde.' } }))
+  app.use('/api/auth/email-otp', (request, response, next) => {
+    if (!['/request-password-reset', '/reset-password'].includes(request.path)) return response.status(404).json({ message: 'Ruta no encontrada.' })
+    return next()
+  })
+  app.use(['/api/auth/sign-in/email-otp', '/api/auth/forget-password/email-otp', '/api/auth/request-password-reset', '/api/auth/reset-password'], (_request, response) => response.status(404).json({ message: 'Ruta no encontrada.' }))
+  app.use('/api/auth/email-otp/request-password-reset', rateLimit({ windowMs: 60_000, limit: 5, standardHeaders: 'draft-8', legacyHeaders: false, message: { message: 'Demasiados intentos. Intentá nuevamente más tarde.' } }))
+  app.use('/api/auth/email-otp/reset-password', rateLimit({ windowMs: 60_000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false, message: { message: 'Demasiados intentos. Intentá nuevamente más tarde.' } }))
   app.get('/api/auth/recovery-status', (_request, response) => { response.set('Cache-Control', 'no-store').json({ available: recoveryAvailable }) })
   app.use(['/api/auth/update-user', '/api/auth/change-password', '/api/auth/revoke-other-sessions', '/api/auth/list-sessions', '/api/auth/revoke-session', '/api/auth/revoke-sessions'], async (request, response, next) => {
     const session = await auth.api.getSession({ headers: fromNodeHeaders(request.headers) })

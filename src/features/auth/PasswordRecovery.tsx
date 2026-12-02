@@ -6,11 +6,12 @@ import { Button } from '@/components/ui/button'
 import MenuBrand from '@/components/MenuBrand'
 
 export default function PasswordRecovery({ reset }: { reset: boolean }) {
-  const [token] = useState(() => new URLSearchParams(window.location.search).get('token') ?? '')
   const [available, setAvailable] = useState<boolean | null>(null)
   const [email, setEmail] = useState('')
+  const [otp, setOtp] = useState('')
   const [password, setPassword] = useState('')
   const [confirmation, setConfirmation] = useState('')
+  const [codeStep, setCodeStep] = useState(false)
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(false)
   const [error, setError] = useState('')
@@ -27,21 +28,28 @@ export default function PasswordRecovery({ reset }: { reset: boolean }) {
     event.preventDefault()
     if (busy) return
     setError('')
-    if (reset && password !== confirmation) { setError('Las contraseñas no coinciden.'); return }
+    if (codeStep && password !== confirmation) { setError('Las contraseñas no coinciden.'); return }
     setBusy(true)
     try {
-      const result = reset
-        ? await authClient.resetPassword({ token, newPassword: password })
-        : await authClient.requestPasswordReset({ email: email.trim(), redirectTo: `${window.location.origin}/restablecer` })
+      const result = codeStep
+        ? await authClient.emailOtp.resetPassword({ email: email.trim(), otp, password })
+        : await authClient.emailOtp.requestPasswordReset({ email: email.trim() })
       if (result.error) {
-        setError(result.error.status === 429 ? 'Demasiados intentos. Esperá un momento y volvé a intentar.' : reset ? 'El enlace no es válido o venció. Solicitá uno nuevo.' : 'No se pudo procesar la solicitud. Intentá nuevamente.')
+        setError(result.error.status === 429 ? 'Demasiados intentos. Esperá un momento y volvé a intentar.' : codeStep ? 'El código es incorrecto, venció o alcanzó el límite de intentos. Solicitá uno nuevo.' : 'No se pudo procesar la solicitud. Intentá nuevamente.')
         return
       }
-      setPassword(''); setConfirmation(''); setDone(true)
+      if (!codeStep) { setCodeStep(true); return }
+      setPassword(''); setConfirmation(''); setOtp(''); setDone(true)
     } catch { setError('No se pudo conectar. Intentá nuevamente.') }
     finally { setBusy(false) }
   }
-  return <main className="login-page"><header className="login-top"><MenuBrand/><a href="/login" className="back-link"><ArrowLeft size={17} aria-hidden="true"/> Volver al ingreso</a></header><div className="login-layout"><section className="login-panel"><div className="login-form-wrap"><div className="login-card-heading"><span className="login-icon" aria-hidden="true"><LockKeyhole size={21}/></span><p>Seguridad de tu cuenta</p></div><h1>{reset ? 'Crear nueva contraseña' : 'Recuperar acceso'}</h1>
-    {available === null ? <p className="login-subtitle" role="status">Comprobando disponibilidad…</p> : !available ? <p className="login-subtitle">La recuperación por correo todavía no está configurada. Contactá al administrador.</p> : done ? <><p className="login-subtitle" role="status">{reset ? 'Tu contraseña se actualizó. Ya podés ingresar.' : 'Si existe una cuenta con ese correo, recibirás un enlace para recuperar el acceso.'}</p><a href="/login" className="back-link">Volver al ingreso</a></> : reset && !token ? <><p className="login-subtitle">El enlace no es válido o venció.</p><a href="/recuperar" className="back-link">Solicitar otro enlace</a></> : <><p className="login-subtitle">{reset ? 'Ingresá una contraseña nueva para tu cuenta.' : 'Ingresá tu correo y te enviaremos un enlace de recuperación.'}</p><form onSubmit={submit}>{reset ? <><label htmlFor="new-password"><KeyRound size={16} aria-hidden="true"/> Nueva contraseña</label><input id="new-password" type="password" autoComplete="new-password" minLength={8} maxLength={128} required value={password} onChange={event => setPassword(event.target.value)}/><label htmlFor="confirm-password"><KeyRound size={16} aria-hidden="true"/> Repetir contraseña</label><input id="confirm-password" type="password" autoComplete="new-password" minLength={8} maxLength={128} required value={confirmation} onChange={event => setConfirmation(event.target.value)}/></> : <><label htmlFor="recovery-email"><Mail size={16} aria-hidden="true"/> Correo electrónico</label><input id="recovery-email" type="email" autoComplete="email" maxLength={254} required value={email} onChange={event => setEmail(event.target.value)}/></>}{error && <p className="form-message" role="alert">{error}</p>}<Button className="submit-button" disabled={busy} type="submit">{busy ? 'Procesando…' : reset ? 'Actualizar contraseña' : 'Enviar enlace'}</Button></form></>}
+  return <main className="login-page"><header className="login-top"><MenuBrand/><a href="/login" className="back-link"><ArrowLeft size={17} aria-hidden="true"/> Volver al ingreso</a></header><div className="login-layout"><section className="login-panel"><div className="login-form-wrap"><div className="login-card-heading"><span className="login-icon" aria-hidden="true"><LockKeyhole size={21}/></span><p>Seguridad de tu cuenta</p></div><h1>{reset || codeStep ? 'Crear nueva contraseña' : 'Recuperar acceso'}</h1>
+    {available === null ? <p className="login-subtitle" role="status">Comprobando disponibilidad…</p> : !available ? <p className="login-subtitle">La recuperación por correo todavía no está configurada. Contactá al administrador.</p> : done ? <><p className="login-subtitle" role="status">Tu contraseña se actualizó. Ya podés ingresar.</p><a href="/login" className="back-link">Volver al ingreso</a></> : reset ? <><p className="login-subtitle">Para recuperar el acceso, solicitá un código nuevo.</p><a href="/recuperar" className="back-link">Solicitar un código</a></> : <><p className="login-subtitle" role={codeStep ? 'status' : undefined}>{codeStep ? 'Si existe una cuenta con ese correo, recibirás un código válido por 10 minutos.' : 'Ingresá tu correo y te enviaremos un código de recuperación.'}</p><form onSubmit={submit}>
+      {!reset && !codeStep && <><label htmlFor="recovery-email"><Mail size={16} aria-hidden="true"/> Correo electrónico</label><input id="recovery-email" type="email" autoComplete="email" maxLength={254} required value={email} onChange={event => setEmail(event.target.value)}/></>}
+      {!reset && codeStep && <><label htmlFor="recovery-code"><KeyRound size={16} aria-hidden="true"/> Código de recuperación</label><input id="recovery-code" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" minLength={6} maxLength={6} placeholder="6 dígitos" required value={otp} onChange={event => setOtp(event.target.value.replace(/\D/g, ''))}/></>}
+      {(reset || codeStep) && <><label htmlFor="new-password"><KeyRound size={16} aria-hidden="true"/> Nueva contraseña</label><input id="new-password" type="password" autoComplete="new-password" minLength={8} maxLength={128} required value={password} onChange={event => setPassword(event.target.value)}/><label htmlFor="confirm-password"><KeyRound size={16} aria-hidden="true"/> Repetir contraseña</label><input id="confirm-password" type="password" autoComplete="new-password" minLength={8} maxLength={128} required value={confirmation} onChange={event => setConfirmation(event.target.value)}/></>}
+      {error && <p className="form-message" role="alert">{error}</p>}<Button className="submit-button" disabled={busy} type="submit">{busy ? 'Procesando…' : reset || codeStep ? 'Actualizar contraseña' : 'Enviar código'}</Button>
+      {!reset && codeStep && <button type="button" className="recovery-back" disabled={busy} onClick={() => { setCodeStep(false); setOtp(''); setPassword(''); setConfirmation(''); setError('') }}>Cambiar correo o solicitar otro código</button>}
+    </form></>}
   </div></section></div><div className="login-footer">Acceso para personal autorizado</div></main>
 }

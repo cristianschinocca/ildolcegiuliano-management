@@ -22,7 +22,7 @@ async function freePort() {
   await new Promise<void>((resolve, reject) => socket.close(error => error ? reject(error) : resolve()))
   return address.port
 }
-test('recupera el acceso por Resend, invalida el enlace y cierra sesiones', { timeout: 120_000 }, async () => {
+test('recupera el acceso con código por Resend y cierra sesiones', { timeout: 120_000 }, async () => {
   await root.query(`CREATE SCHEMA "${schema}"`)
   const emails: Array<{ to: string[]; text: string }> = []
   const mailServer = createHttpServer(async (req, res) => {
@@ -58,7 +58,10 @@ test('recupera el acceso por Resend, invalida el enlace y cierra sesiones', { ti
     await (await import('../server/menu/menu-migration.js')).migrateMenu()
     const email = `test-${randomUUID()}@example.com`
     const password = 'temporary-recovery-password'
-    await setup.api.signUpEmail({ body: { email, password, name: 'Prueba' } })
+    const owner = await setup.api.signUpEmail({ body: { email, password, name: 'Prueba' } })
+    await pool.query('UPDATE "user" SET team_role = $1 WHERE id = $2', ['owner', owner.user.id])
+    const employeeEmail = `employee-${randomUUID()}@example.com`
+    await setup.api.signUpEmail({ body: { email: employeeEmail, password, name: 'Empleado' } })
     appServer = (await import('../server/app.js')).createApp().listen(0, '127.0.0.1')
     await once(appServer, 'listening')
     const address = appServer.address()
@@ -68,9 +71,17 @@ test('recupera el acceso por Resend, invalida el enlace y cierra sesiones', { ti
     const session = await post('/api/auth/sign-in/email', { email, password })
     assert.equal(session.status, 200)
     const cookie = session.headers.getSetCookie().map(value => value.split(';', 1)[0]).join('; ')
-    const unknown = await post('/api/auth/request-password-reset', { email: 'inexistente@example.com', redirectTo: `${process.env.APP_ORIGIN}/restablecer` })
+    const unknown = await post('/api/auth/email-otp/request-password-reset', { email: 'inexistente@example.com' })
     assert.equal(unknown.status, 200)
     assert.equal(emails.length, 0)
+    const employeeRequest = await post('/api/auth/email-otp/request-password-reset', { email: employeeEmail })
+    assert.equal(employeeRequest.status, 200)
+    assert.equal(emails.length, 0)
+    const employeeReset = await post('/api/auth/email-otp/reset-password', { email: employeeEmail, otp: '000000', password: 'another-password-123' })
+    const unknownReset = await post('/api/auth/email-otp/reset-password', { email: 'inexistente@example.com', otp: '000000', password: 'another-password-123' })
+    assert.equal(employeeReset.status, 400)
+    const deniedReset = await employeeReset.json()
+    assert.deepEqual(deniedReset, await unknownReset.json())
     vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--port', String(frontPort), '--strictPort'], { env: { ...process.env, PORT: String(address.port) }, stdio: 'ignore' })
     for (let i = 0; i < 80; i++) {
       if (vite.exitCode !== null) throw new Error('El frontend de pruebas no inició.')
@@ -83,24 +94,46 @@ test('recupera el acceso por Resend, invalida el enlace y cierra sesiones', { ti
       await page.goto(`${process.env.APP_ORIGIN}/login`)
       await page.getByRole('link', { name: '¿Olvidaste tu contraseña?' }).click()
       await page.getByLabel('Correo electrónico').fill(email)
-      await page.getByRole('button', { name: 'Enviar enlace' }).click()
+      await page.getByRole('button', { name: 'Enviar código' }).click()
       await expect(page.getByRole('status')).toContainText('Si existe una cuenta')
       await expect.poll(() => emails.length).toBe(1)
       assert.deepEqual(emails[0].to, [email])
-      const link = emails[0].text.match(/https?:\/\/\S+/)?.[0]
-      assert.ok(link)
-      await page.goto(link)
-      await expect(page.getByRole('heading', { name: 'Crear nueva contraseña' })).toBeVisible()
+      const code = emails[0].text.match(/código de recuperación es: (\d{6})/)?.[1]
+      assert.ok(code)
+      const verification = await pool!.query('SELECT value FROM verification WHERE identifier = $1', [`forget-password-otp-${email}`])
+      assert.equal(verification.rowCount, 1)
+      assert.ok(!verification.rows[0].value.includes(code))
+      assert.equal((await post('/api/auth/sign-in/email-otp', { email, otp: code })).status, 404)
+      assert.equal((await post('/api/auth/email-otp/send-verification-otp', { email, type: 'sign-in' })).status, 404)
+      const wrongCode = code === '000000' ? '111111' : '000000'
+      const wrongReset = await post('/api/auth/email-otp/reset-password', { email, otp: wrongCode, password: 'new-recovery-password-123' })
+      assert.equal(wrongReset.status, 400)
+      assert.deepEqual(await wrongReset.json(), deniedReset)
+      await page.getByLabel('Código de recuperación').fill(code)
       await page.getByLabel('Nueva contraseña').fill('new-recovery-password-123')
       await page.getByLabel('Repetir contraseña').fill('new-recovery-password-123')
       await page.getByRole('button', { name: 'Actualizar contraseña' }).click()
       await expect(page.getByRole('status')).toContainText('Tu contraseña se actualizó')
-      assert.equal(new URL(page.url()).search, '')
       assert.equal((await fetch(`${api}/api/admin/team/me`, { headers: { Cookie: cookie } })).status, 401)
       assert.notEqual((await post('/api/auth/sign-in/email', { email, password })).status, 200)
       assert.equal((await post('/api/auth/sign-in/email', { email, password: 'new-recovery-password-123' })).status, 200)
-      await page.goto(link)
-      await expect(page.getByText('El enlace no es válido o venció.')).toBeVisible()
+      assert.notEqual((await post('/api/auth/email-otp/reset-password', { email, otp: code, password: 'another-password-123' })).status, 200)
+      assert.equal((await post('/api/auth/email-otp/request-password-reset', { email })).status, 200)
+      await expect.poll(() => emails.length).toBe(2)
+      const expiredCode = emails[1].text.match(/código de recuperación es: (\d{6})/)?.[1]
+      assert.ok(expiredCode)
+      await pool!.query(`UPDATE verification SET "expiresAt" = now() - interval '1 minute' WHERE identifier = $1`, [`forget-password-otp-${email}`])
+      assert.notEqual((await post('/api/auth/email-otp/reset-password', { email, otp: expiredCode, password: 'another-password-123' })).status, 200)
+      assert.equal((await post('/api/auth/email-otp/request-password-reset', { email })).status, 200)
+      await expect.poll(() => emails.length).toBe(3)
+      const limitedCode = emails[2].text.match(/código de recuperación es: (\d{6})/)?.[1]
+      assert.ok(limitedCode)
+      const incorrect = limitedCode === '000000' ? '111111' : '000000'
+      for (let attempt = 0; attempt < 5; attempt++) {
+        await assert.rejects(() => authModule.auth.api.resetPasswordEmailOTP({ body: { email, otp: incorrect, password: 'another-password-123' } }))
+      }
+      await assert.rejects(() => authModule.auth.api.resetPasswordEmailOTP({ body: { email, otp: limitedCode, password: 'another-password-123' } }))
+      assert.equal((await post('/api/auth/email-otp/request-password-reset', { email })).status, 429)
     } finally { await browser.close() }
   } finally {
     if (vite && vite.exitCode === null) { vite.kill('SIGTERM'); await once(vite, 'exit').catch(() => {}) }
