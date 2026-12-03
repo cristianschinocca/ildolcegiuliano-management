@@ -24,7 +24,7 @@ async function freePort() {
 }
 test('recupera el acceso con código por Resend y cierra sesiones', { timeout: 120_000 }, async () => {
   await root.query(`CREATE SCHEMA "${schema}"`)
-  const emails: Array<{ to: string[]; text: string }> = []
+  const emails: Array<{ to: string[]; text: string; html: string }> = []
   const mailServer = createHttpServer(async (req, res) => {
     if (req.method !== 'POST' || req.headers.authorization !== 'Bearer test-resend-key') { res.writeHead(403); res.end(); return }
     const chunks: Buffer[] = []
@@ -98,8 +98,11 @@ test('recupera el acceso con código por Resend y cierra sesiones', { timeout: 1
       await expect(page.getByRole('status')).toContainText('Si existe una cuenta')
       await expect.poll(() => emails.length).toBe(1)
       assert.deepEqual(emails[0].to, [email])
+      assert.ok(emails[0].html.includes(`${process.env.APP_ORIGIN}/favicon.png`))
+      assert.match(emails[0].html, /Recuperá tu acceso/)
       const code = emails[0].text.match(/código de recuperación es: (\d{6})/)?.[1]
       assert.ok(code)
+      assert.ok(emails[0].html.includes(code))
       const verification = await pool!.query('SELECT value FROM verification WHERE identifier = $1', [`forget-password-otp-${email}`])
       assert.equal(verification.rowCount, 1)
       assert.ok(!verification.rows[0].value.includes(code))
