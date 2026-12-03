@@ -20,10 +20,12 @@ const productFields = z.object({
   image: imageSchema,
   favorite: z.boolean(),
   visible: z.boolean(),
+  pricePerUnit: z.boolean().optional(),
+  dozenPriceCents: z.number().int().min(0).max(2147483647).nullable().optional(),
 }).strict()
 const categoryFields = z.object({ name: nameSchema, favorite: z.boolean() }).strict()
 const directionSchema = z.object({ direction: z.enum(['up', 'down']) }).strict()
-const productColumns = 'id, name, description, price_cents AS "priceCents", image_url AS image, note, favorite, visible, position'
+const productColumns = 'id, name, description, price_cents AS "priceCents", image_url AS image, note, favorite, visible, position, category_id AS "categoryId", price_per_unit AS "pricePerUnit", dozen_price_cents AS "dozenPriceCents"'
 const categoryColumns = 'id, name, favorite, position'
 const qrKey = scryptSync(config.secret, 'il-dolce-qr-v1', 32)
 function encryptPassword(value: string) {
@@ -171,7 +173,7 @@ adminMenu.get('/products', async (req, res) => {
     const params = [categoryId === 'all' ? null : categoryId, q]
     const where = `($1::uuid IS NULL OR p.category_id = $1::uuid) AND strpos(lower(p.name), lower($2)) > 0`
     const count = await pool.query(`SELECT count(*)::int AS total FROM menu_products p WHERE ${where}`, params)
-    const items = await pool.query(`SELECT p.id, p.name, p.description, p.price_cents AS "priceCents", p.image_url AS image, p.note, p.favorite, p.visible, p.position, p.category_id AS "categoryId"
+    const items = await pool.query(`SELECT p.id, p.name, p.description, p.price_cents AS "priceCents", p.image_url AS image, p.note, p.favorite, p.visible, p.position, p.category_id AS "categoryId", p.price_per_unit AS "pricePerUnit", p.dozen_price_cents AS "dozenPriceCents"
       FROM menu_products p JOIN menu_categories c ON c.id = p.category_id WHERE ${where}
       ORDER BY c.position, c.id, p.position, p.id LIMIT ${PRODUCT_PAGE_SIZE} OFFSET $3`, [...params, offset])
     return { items: items.rows, total: count.rows[0].total as number }
@@ -184,7 +186,7 @@ adminMenu.get('/', async (_req, res) => {
     SELECT c.id, c.name, c.favorite, c.position,
       COALESCE(jsonb_agg(jsonb_build_object(
         'id', p.id, 'name', p.name, 'description', p.description, 'priceCents', p.price_cents,
-        'image', p.image_url, 'note', p.note, 'favorite', p.favorite, 'visible', p.visible, 'position', p.position
+        'image', p.image_url, 'note', p.note, 'favorite', p.favorite, 'visible', p.visible, 'position', p.position, 'categoryId', p.category_id, 'pricePerUnit', p.price_per_unit, 'dozenPriceCents', p.dozen_price_cents
       ) ORDER BY p.position) FILTER (WHERE p.id IS NOT NULL), '[]'::jsonb) AS items
     FROM menu_categories c LEFT JOIN menu_products p ON p.category_id = c.id
     GROUP BY c.id ORDER BY c.position
@@ -250,9 +252,9 @@ adminMenu.post('/products', async (req, res) => {
     const category = await client.query('SELECT 1 FROM menu_categories WHERE id = $1', [data.data.categoryId])
     if (!category.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Categoría no encontrada.' }) }
     if (!await validateManagedPhoto(client, data.data.image)) { await client.query('ROLLBACK'); return res.status(400).json({ error: 'La foto elegida ya no está disponible. Volvé a subirla.' }) }
-    const result = await client.query(`INSERT INTO menu_products (id, category_id, name, description, price_cents, image_url, position)
-      VALUES ($1,$2,$3,$4,$5,$6,(SELECT COALESCE(MAX(position) + 1, 0) FROM menu_products WHERE category_id = $2)) RETURNING ${productColumns}`,
-    [randomUUID(), data.data.categoryId, data.data.name, data.data.description, data.data.priceCents, data.data.image])
+    const result = await client.query(`INSERT INTO menu_products (id, category_id, name, description, price_cents, image_url, price_per_unit, dozen_price_cents, position)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,(SELECT COALESCE(MAX(position) + 1, 0) FROM menu_products WHERE category_id = $2)) RETURNING ${productColumns}`,
+    [randomUUID(), data.data.categoryId, data.data.name, data.data.description, data.data.priceCents, data.data.image, data.data.pricePerUnit ?? false, data.data.dozenPriceCents ?? null])
     await attachManagedPhoto(client, data.data.image)
     await client.query('COMMIT')
     return res.status(201).json(result.rows[0])
@@ -260,7 +262,7 @@ adminMenu.post('/products', async (req, res) => {
 })
 adminMenu.patch('/products/:id', async (req, res) => {
   const id = idSchema.safeParse(req.params.id)
-  const data = productFields.partial().strict().refine(value => Object.keys(value).length > 0).safeParse(req.body)
+  const data = productFields.extend({ categoryId: idSchema }).partial().strict().refine(value => Object.keys(value).length > 0).safeParse(req.body)
   if (!id.success || !data.success) return res.status(400).json({ error: 'Revisá los datos del producto. La descripción admite hasta 160 caracteres.' })
   const value = data.data
   const client = await pool.connect()
@@ -270,12 +272,18 @@ adminMenu.patch('/products/:id', async (req, res) => {
     await client.query('BEGIN')
     await client.query('SELECT pg_advisory_xact_lock($1)', [94721002])
     if (!await validateManagedPhoto(client, value.image)) { await client.query('ROLLBACK'); return res.status(400).json({ error: 'La foto elegida ya no está disponible. Volvé a subirla.' }) }
-    const previous = await client.query('SELECT image_url FROM menu_products WHERE id = $1 FOR UPDATE', [id.data])
+    const previous = await client.query('SELECT image_url, category_id FROM menu_products WHERE id = $1 FOR UPDATE', [id.data])
     if (!previous.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Producto no encontrado.' }) }
+    if (value.categoryId && value.categoryId !== previous.rows[0].category_id) {
+      const category = await client.query('SELECT 1 FROM menu_categories WHERE id = $1', [value.categoryId])
+      if (!category.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Categoría no encontrada.' }) }
+    }
     const result = await client.query(`UPDATE menu_products SET name = COALESCE($2, name), description = COALESCE($3, description),
       price_cents = COALESCE($4, price_cents), image_url = CASE WHEN $5 THEN $6 ELSE image_url END,
-      favorite = COALESCE($7, favorite), visible = COALESCE($8, visible) WHERE id = $1 RETURNING ${productColumns}`,
-    [id.data, value.name ?? null, value.description ?? null, value.priceCents ?? null, Object.hasOwn(value, 'image'), value.image ?? null, value.favorite ?? null, value.visible ?? null])
+      favorite = COALESCE($7, favorite), visible = COALESCE($8, visible), price_per_unit = COALESCE($9, price_per_unit),
+      position = CASE WHEN $10::uuid IS NOT NULL AND $10::uuid <> category_id THEN (SELECT COALESCE(MAX(position) + 1, 0) FROM menu_products WHERE category_id = $10) ELSE position END,
+      category_id = COALESCE($10::uuid, category_id), dozen_price_cents = CASE WHEN $11 THEN $12 ELSE dozen_price_cents END WHERE id = $1 RETURNING ${productColumns}`,
+    [id.data, value.name ?? null, value.description ?? null, value.priceCents ?? null, Object.hasOwn(value, 'image'), value.image ?? null, value.favorite ?? null, value.visible ?? null, value.pricePerUnit ?? null, value.categoryId ?? null, Object.hasOwn(value, 'dozenPriceCents'), value.dozenPriceCents ?? null])
     product = result.rows[0]
     if (Object.hasOwn(value, 'image')) {
       await attachManagedPhoto(client, value.image)

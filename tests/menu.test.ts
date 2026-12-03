@@ -181,6 +181,17 @@ test('la carta persiste productos y solo admite cambios autenticados', { timeout
     const created = await post('/api/admin/menu/products', { categoryId: category.id, name: 'Café de prueba', description: 'Descripción inicial', priceCents: 123456, image: 'https://example.test/coffee.png' }, cookie)
     assert.equal(created.status, 201)
     const product = await created.json() as { id: string }
+    assert.equal((await post(`/api/admin/menu/products/${product.id}`, { categoryId: randomUUID() }, cookie, 'PATCH')).status, 404)
+    assert.equal((await post(`/api/admin/menu/products/${product.id}`, { categoryId: second.id, pricePerUnit: true, dozenPriceCents: 1200000 }, cookie, 'PATCH')).status, 200)
+    assert.equal(((await (await req(`/api/menu/categories/${category.id}/products`)).json()) as unknown[]).length, 0)
+    const movedProducts = await (await req(`/api/menu/categories/${second.id}/products`)).json() as Array<{ id: string; pricePerUnit: boolean; dozenPriceCents: number | null }>
+    assert.equal(movedProducts[0].id, product.id)
+    assert.equal(movedProducts[0].pricePerUnit, true)
+    assert.equal(movedProducts[0].dozenPriceCents, 1200000)
+    assert.equal((await post(`/api/admin/menu/products/${product.id}`, { dozenPriceCents: -1 }, cookie, 'PATCH')).status, 400)
+    assert.equal((await post(`/api/admin/menu/products/${product.id}`, { dozenPriceCents: null }, cookie, 'PATCH')).status, 200)
+    assert.equal(((await (await req(`/api/menu/categories/${second.id}/products`)).json()) as Array<{ dozenPriceCents: number | null }>)[0].dozenPriceCents, null)
+    assert.equal((await post(`/api/admin/menu/products/${product.id}`, { categoryId: category.id, pricePerUnit: false }, cookie, 'PATCH')).status, 200)
     const changedProducts = await req(`/api/menu/categories/${category.id}/products`, { headers: { 'If-None-Match': emptyTag } })
     assert.equal(changedProducts.status, 200)
     assert.equal(((await changedProducts.json()) as unknown[]).length, 1)

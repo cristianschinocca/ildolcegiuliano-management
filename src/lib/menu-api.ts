@@ -3,6 +3,8 @@ export type MenuProduct = {
   name: string
   description: string
   priceCents: number
+  pricePerUnit: boolean
+  dozenPriceCents: number | null
   image: string | null
   note: string | null
   favorite: boolean
@@ -13,7 +15,7 @@ export type MenuProduct = {
 export type MenuCategory = { id: string; name: string; favorite: boolean; position: number }
 export type AdminCategory = MenuCategory & { items: MenuProduct[] }
 export type AdminCategorySummary = MenuCategory & { productCount: number; revision: string }
-export type ProductInput = { name: string; description: string; priceCents: number; image: string | null }
+export type ProductInput = { name: string; description: string; priceCents: number; pricePerUnit: boolean; dozenPriceCents: number | null; image: string | null }
 export type QrSettings = { menuUrl: string; ssid: string; security: 'WPA' | 'WEP' | 'nopass'; password: string }
 
 const currency = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', minimumFractionDigits: 0, maximumFractionDigits: 2 })
@@ -45,7 +47,7 @@ export const menuApi = {
   deleteCategory: (id: string, expectedIds: string[]) => request<{ cleanupPending: boolean }>(`/api/admin/menu/categories/${encodeURIComponent(id)}`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ expectedIds }) }),
   deleteCategoryRevision: (id: string, expectedRevision: string) => request<{ cleanupPending: boolean }>(`/api/admin/menu/categories/${encodeURIComponent(id)}`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ expectedRevision }) }),
   createProduct: (categoryId: string, body: ProductInput) => write<MenuProduct>('/api/admin/menu/products', 'POST', { categoryId, ...body }),
-  updateProduct: (id: string, body: Partial<ProductInput & Pick<MenuProduct, 'favorite' | 'visible'>>) => write<MenuProduct & { cleanupPending: boolean }>(`/api/admin/menu/products/${encodeURIComponent(id)}`, 'PATCH', body),
+  updateProduct: (id: string, body: Partial<ProductInput & Pick<MenuProduct, 'favorite' | 'visible' | 'categoryId'>>) => write<MenuProduct & { cleanupPending: boolean }>(`/api/admin/menu/products/${encodeURIComponent(id)}`, 'PATCH', body),
   deleteProduct: (id: string) => request<{ cleanupPending: boolean }>(`/api/admin/menu/products/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   move: (kind: 'categories' | 'products', id: string, direction: 'up' | 'down') => write<void>(`/api/admin/menu/${kind}/${encodeURIComponent(id)}/move`, 'POST', { direction }),
   uploadPhoto: (file: File) => request<{ url: string }>('/api/admin/menu/photos', { method: 'POST', headers: { 'Content-Type': file.type }, body: file }),

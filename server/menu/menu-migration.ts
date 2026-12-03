@@ -110,6 +110,16 @@ export async function migrateMenu() {
       await client.query('ALTER TABLE menu_products ADD COLUMN visible boolean NOT NULL DEFAULT true')
       await client.query('INSERT INTO menu_schema_migrations (version) VALUES ($1)', [10])
     }
+    const appliedV11 = await client.query('SELECT 1 FROM menu_schema_migrations WHERE version = $1', [11])
+    if (!appliedV11.rowCount) {
+      await client.query('ALTER TABLE menu_products ADD COLUMN price_per_unit boolean NOT NULL DEFAULT false')
+      await client.query('INSERT INTO menu_schema_migrations (version) VALUES ($1)', [11])
+    }
+    const appliedV12 = await client.query('SELECT 1 FROM menu_schema_migrations WHERE version = $1', [12])
+    if (!appliedV12.rowCount) {
+      await client.query('ALTER TABLE menu_products ADD COLUMN dozen_price_cents integer CHECK (dozen_price_cents >= 0)')
+      await client.query('INSERT INTO menu_schema_migrations (version) VALUES ($1)', [12])
+    }
     await client.query('COMMIT')
   } catch (error) {
     await client.query('ROLLBACK')

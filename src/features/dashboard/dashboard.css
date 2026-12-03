@@ -445,3 +445,8 @@ body:has(.admin-shell) .account-menu[data-state="open"]{animation:dashboard-menu
 .admin-shell[data-theme="dark"] .team-role select:focus-visible{outline-color:#9dd5f2}
 @media(max-width:900px){.team-role select{min-height:44px;font-size:16px}}
 @media(prefers-reduced-motion:reduce){.team-role select{transition:none}}
+
+.admin-dialog label.price-unit-option{display:flex;align-items:center;gap:9px;margin-top:14px;cursor:pointer}
+.admin-dialog .price-unit-option input{width:16px;height:16px;margin:0;accent-color:#155d89;flex:none}
+
+.admin-price{white-space:normal;overflow-wrap:anywhere}.admin-price-dozen{display:block;margin-top:3px}

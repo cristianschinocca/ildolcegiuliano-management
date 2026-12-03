@@ -176,3 +176,8 @@ body:has(.menu-section) .site-footer-brand p{margin:0;padding-left:22px;border-l
 .login-page .recovery-back{display:block;margin:18px auto 0;padding:8px;border:0;background:transparent;color:#155d89;font-size:13px;font-weight:600;cursor:pointer}
 .login-page .recovery-back:hover{text-decoration:underline;text-underline-offset:3px}
 .login-page .recovery-back:focus-visible{outline:2px solid #155d89;outline-offset:2px;border-radius:4px}
+
+.menu-section .contact-map{overflow:hidden}
+.menu-section .contact-map iframe{display:block;width:100%;height:100%;border:0}
+
+.menu-section .price-dozen{display:block;margin-top:3px}
