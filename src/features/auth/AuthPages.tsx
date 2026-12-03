@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { authClient } from '@/lib/auth-client'
 import PasswordRecovery from './PasswordRecovery'
 import MenuBrand from '@/components/MenuBrand'
+import LoadingScreen from '@/components/LoadingScreen'
 
 function LoginPage() {
   const reducedMotion = useReducedMotion()
@@ -73,10 +74,10 @@ function ProtectedDashboard() {
     if (!isPending && !error && !session) window.location.replace('/login')
   }, [isPending, error, session])
 
-  if (isPending) return <main className="session-state" role="status">Comprobando sesión…</main>
+  if (isPending) return <LoadingScreen dashboard message="Comprobando sesión…"/>
   if (error) return <main className="session-state"><p>No se pudo comprobar la sesión.</p><button type="button" onClick={() => refetch()}>Reintentar</button></main>
-  if (!session) return <main className="session-state" role="status">Redirigiendo al inicio de sesión…</main>
-  return <Suspense fallback={<main className="session-state" role="status">Cargando el panel…</main>}><Dashboard user={session.user}/></Suspense>
+  if (!session) return <LoadingScreen dashboard message="Redirigiendo al inicio de sesión…"/>
+  return <Suspense fallback={<LoadingScreen dashboard message="Preparando el panel…"/>}><Dashboard user={session.user}/></Suspense>
 }
 
 
