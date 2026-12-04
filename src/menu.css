@@ -263,3 +263,16 @@ body:has(.menu-section) .site-footer{background:linear-gradient(110deg,#0d3049 0
 @keyframes menu-loading-spin{to{transform:rotate(360deg)}}
 @keyframes menu-loading-reveal{from{opacity:0}to{opacity:1}}
 @media(prefers-reduced-motion:reduce){.menu-category-loading,.menu-category-spinner{animation:none}}
+.menu-section .menu-heading-copy{min-width:0;display:flex;flex-direction:column;justify-content:center}
+.hero-copy-content{opacity:1;transform:translateY(0);transition:opacity .45s ease,transform .45s ease,visibility .45s}
+.hero-controls{display:flex;align-items:center;gap:10px;margin-top:26px}
+.hero-dot{width:10px;height:10px;padding:0;border:1px solid #d9ebf4;border-radius:50%;background:transparent;cursor:pointer}
+.hero-dot[aria-pressed="true"]{background:#fff}
+.hero-dot:focus-visible{outline:2px solid white;outline-offset:4px}
+.menu-heading-photo img{animation:hero-fade .4s ease-out both}
+@keyframes hero-fade{from{opacity:.55}to{opacity:1}}
+@media(max-width:600px){.hero-controls{margin-top:18px}.menu-section .menu-heading h1{font-size:clamp(30px,7.5vw,40px)}}
+@media(prefers-reduced-motion:reduce){.hero-copy-content,.menu-heading-photo img{animation:none;transition:none}}
+.hero-copy-stack{display:grid}
+.hero-copy-content{grid-area:1 / 1}
+.hero-copy-inactive{opacity:0;visibility:hidden;transform:translateY(8px)}
