@@ -19,7 +19,8 @@
     "test:sessions": "tsx --test tests/session-limit.test.ts",
     "test:cache": "tsx --test tests/menu-cache.test.ts",
     "test:bunny": "tsx --test tests/bunny.test.ts",
-    "test:recovery": "tsx --test tests/recovery.test.ts"
+    "test:recovery": "tsx --test tests/recovery.test.ts",
+    "test:two-factor": "tsx --test tests/two-factor.test.ts"
   },
   "dependencies": {
     "better-auth": "^1.7.28",

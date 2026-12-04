@@ -70,7 +70,8 @@ teamRoutes.patch('/:id', async (req, res) => {
       const duplicate = await client.query('SELECT 1 FROM "user" WHERE lower(email) = $1 AND id <> $2', [input.data.email, req.params.id])
       if (duplicate.rowCount) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'Ya existe una cuenta con ese correo.' }) }
     }
-    const previous = await client.query('SELECT email FROM "user" WHERE id = $1 FOR UPDATE', [req.params.id])
+    const previous = await client.query('SELECT email, "twoFactorEnabled" FROM "user" WHERE id = $1 FOR UPDATE', [req.params.id])
+    if (input.data.role === 'employee' && previous.rows[0]?.twoFactorEnabled) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'No se puede cambiar el rol mientras la verificación en dos pasos esté activa.' }) }
     const emailChanged = Boolean(previous.rowCount && input.data.email && previous.rows[0].email.toLowerCase() !== input.data.email)
     const result = await client.query('UPDATE "user" SET team_role = COALESCE($2, team_role), name = COALESCE($3, name), email = COALESCE($4, email), "emailVerified" = CASE WHEN $5 THEN false ELSE "emailVerified" END, "updatedAt" = now() WHERE id = $1 RETURNING id, name, email, team_role AS role', [req.params.id, input.data.role ?? null, input.data.name ?? null, input.data.email ?? null, emailChanged])
     if (input.data.password && result.rowCount) {

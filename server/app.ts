@@ -5,7 +5,8 @@ import { toNodeHandler } from 'better-auth/node'
 import { fromNodeHeaders } from 'better-auth/node'
 import { fileURLToPath } from 'node:url'
 import { resolve } from 'node:path'
-import { auth, pool } from './auth.js'
+import { auth, pool, deliveryState } from './auth.js'
+import { config } from './config.js'
 import { publicMenu, adminMenu } from './menu/menu-routes.js'
 import { teamRoutes } from './team-routes.js'
 import { recoveryAvailable } from './mailer.js'
@@ -46,6 +47,40 @@ export function createApp() {
   app.use('/api/auth', (_request, response, next) => { response.set('Cache-Control', 'no-store'); next() })
   app.use('/api/auth/sign-in/email', rateLimit({ windowMs: 60_000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false, message: { message: 'Demasiados intentos. Intentá nuevamente más tarde.' } }))
   app.use('/api/auth/change-password', rateLimit({ windowMs: 60_000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false, message: { message: 'Demasiados intentos. Intentá nuevamente más tarde.' } }))
+  app.use('/api/auth/two-factor', rateLimit({ windowMs: 60_000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false }))
+  app.use('/api/auth/two-factor', async (request, response, next) => {
+    if (!['/send-otp', '/verify-otp'].includes(request.path)) return response.status(404).json({ message: 'Ruta no encontrada.' })
+    const session = await auth.api.getSession({ headers: fromNodeHeaders(request.headers) })
+    if (session) return response.status(403).json({ message: 'Operación no permitida.' })
+    return next()
+  })
+  app.use('/api/admin/security/two-factor', rateLimit({ windowMs: 60_000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false }), express.json({ limit: '4kb' }), async (request, response) => {
+    response.set('Cache-Control', 'no-store')
+    if (request.method !== 'POST' || request.get('Origin') !== config.origin) return response.status(403).json({ error: 'Origen no permitido.' })
+    if (!recoveryAvailable) return response.status(503).json({ error: 'El correo no está configurado.' })
+    const headers = fromNodeHeaders(request.headers)
+    const session = await auth.api.getSession({ headers })
+    if (!session) return response.status(401).json({ error: 'Iniciá sesión para continuar.' })
+    const owner = await pool.query('SELECT team_role, "twoFactorEnabled" FROM "user" WHERE id = $1', [session.user.id])
+    if (owner.rows[0]?.team_role !== 'owner') return response.status(403).json({ error: 'Solo el dueño puede activar esta opción.' })
+    if (owner.rows[0].twoFactorEnabled) return response.status(409).json({ error: 'El segundo factor ya está activado.' })
+    try {
+      if (request.path === '/send') {
+        if (typeof request.body?.password !== 'string' || request.body.password.length > 128) return response.status(400).json({ error: 'Ingresá tu contraseña.' })
+        await auth.api.verifyPassword({ headers, body: { password: request.body.password } })
+        await auth.api.sendVerificationOTP({ headers, body: { email: session.user.email, type: 'email-verification' } })
+        return response.json({ ok: true })
+      }
+      if (request.path === '/activate') {
+        if (typeof request.body?.otp !== 'string' || !/^\d{6}$/.test(request.body.otp)) return response.status(400).json({ error: 'Ingresá el código de seis dígitos.' })
+        await auth.api.verifyEmailOTP({ headers, body: { email: session.user.email, otp: request.body.otp } })
+        const result = await pool.query('UPDATE "user" SET "twoFactorEnabled" = true, "updatedAt" = now() WHERE id = $1 AND team_role = $2 AND EXISTS (SELECT 1 FROM "session" WHERE token = $3 AND "userId" = $1 AND "expiresAt" > now()) RETURNING id', [session.user.id, 'owner', session.session.token])
+        if (!result.rowCount) return response.status(401).json({ error: 'La sesión ya no está disponible.' })
+        return response.json({ ok: true })
+      }
+      return response.status(404).json({ error: 'Ruta no encontrada.' })
+    } catch { return response.status(400).json({ error: 'No se pudo verificar la contraseña o el código, o enviar el correo. Intentá nuevamente.' }) }
+  })
   app.use('/api/auth/email-otp', (request, response, next) => {
     if (!['/request-password-reset', '/reset-password'].includes(request.path)) return response.status(404).json({ message: 'Ruta no encontrada.' })
     return next()
@@ -62,7 +97,7 @@ export function createApp() {
     return next()
   })
   app.all('/api/auth/{*path}', toNodeHandler(async request => {
-    try { return await auth.handler(request) }
+    try { return await deliveryState.run({ failed: false }, async () => { const result = await auth.handler(request); return deliveryState.getStore()?.failed ? Response.json({ message: 'No se pudo enviar el código.' }, { status: 503 }) : result }) }
     catch (error) {
       if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P0001' && 'message' in error && error.message === 'SESSION_LIMIT_REACHED') {
         return Response.json({ code: 'SESSION_LIMIT_REACHED', message: 'Ya hay seis sesiones activas. Cerrá una sesión para ingresar.' }, { status: 409, headers: { 'Cache-Control': 'no-store' } })

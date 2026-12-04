@@ -1,2 +1,12 @@
+FROM golang:1.27.4-alpine AS gosu-build
+WORKDIR /build
+# La versión publicada de gosu usa una cadena de Go y x/sys anteriores.
+RUN go mod init ildolce.local/gosu-build \
+    && go get github.com/tianon/gosu@v0.0.0-20261025094355-29b939aa5bd4 \
+    && go get golang.org/x/sys@v0.44.0 \
+    && go mod verify \
+    && CGO_ENABLED=0 go build -trimpath -ldflags='-s -w -X main.Version=1.20' -o /gosu github.com/tianon/gosu
+
 FROM postgres:17-alpine
 RUN apk upgrade --no-cache
+COPY --from=gosu-build --chmod=755 /gosu /usr/local/bin/gosu

@@ -1,10 +1,13 @@
 import { betterAuth } from 'better-auth'
 import { APIError, createAuthMiddleware } from 'better-auth/api'
-import { emailOTP } from 'better-auth/plugins'
+import { emailOTP, twoFactor } from 'better-auth/plugins'
 import { createHmac } from 'node:crypto'
 import { Pool } from 'pg'
 import { config } from './config.js'
-import { recoveryAvailable, sendPasswordResetCode } from './mailer.js'
+import { recoveryAvailable, sendPasswordResetCode, sendLoginCode } from './mailer.js'
+import { AsyncLocalStorage } from 'node:async_hooks'
+
+export const deliveryState = new AsyncLocalStorage<{ failed: boolean }>()
 
 export const pool = new Pool({ connectionString: config.databaseUrl, max: 5, connectionTimeoutMillis: 2500 })
 pool.on('error', () => console.error('Se perdió una conexión inactiva con PostgreSQL.'))
@@ -21,18 +24,26 @@ export function createAuth(allowSignUp = false) {
     secret: config.secret,
     trustedOrigins: [config.origin],
     session: { expiresIn: 24 * 60 * 60, updateAge: 0 },
-    plugins: recoveryAvailable ? [emailOTP({
+    plugins: [twoFactor({ trustDeviceMaxAge: 30 * 24 * 60 * 60, totpOptions: { disable: true }, otpOptions: { period: 10, allowedAttempts: 5, storeOTP: { hash: async otp => createHmac('sha256', config.secret).update(otp).digest('hex') }, async sendOTP({ user, otp }) { try { await sendLoginCode(user.email, otp) } catch { const state = deliveryState.getStore(); if (state) state.failed = true } } } }), ...(recoveryAvailable ? [emailOTP({
       otpLength: 6, expiresIn: 600, allowedAttempts: 5,
       storeOTP: { hash: async otp => createHmac('sha256', config.secret).update(otp).digest('hex') },
       disableSignUp: true,
       async sendVerificationOTP({ email, otp, type }) {
+        if (type === 'email-verification' && await canRecover(email)) { await sendLoginCode(email, otp); return }
         if (type !== 'forget-password' || !await canRecover(email)) return
         void sendPasswordResetCode(email, otp).catch(() => console.error('No se pudo enviar el código de recuperación.'))
       },
-    })] : [],
+    })] : [])],
     hooks: { before: createAuthMiddleware(async ctx => {
       if (ctx.path === '/email-otp/reset-password' && (typeof ctx.body?.email !== 'string' || !await canRecover(ctx.body.email))) {
         throw new APIError('BAD_REQUEST', { code: 'INVALID_OTP', message: 'Invalid OTP' })
+      }
+    }), after: createAuthMiddleware(async ctx => {
+      if (ctx.path === '/change-password' && ctx.context.session?.user.id) {
+        await pool.query('DELETE FROM "verification" WHERE value = $1 AND identifier LIKE $2', [ctx.context.session.user.id, 'trust-device-%'])
+      }
+      if (ctx.path === '/email-otp/reset-password' && typeof ctx.body?.email === 'string') {
+        await pool.query('DELETE FROM "verification" WHERE identifier LIKE $1 AND value IN (SELECT id FROM "user" WHERE lower(email) = lower($2))', ['trust-device-%', ctx.body.email])
       }
     }) },
     emailAndPassword: {
