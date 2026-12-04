@@ -107,7 +107,7 @@ body:has(.menu-section) .site-footer-brand p{margin:0;padding-left:22px;border-l
 .site-header .staff-link:active,.login-page .login-top .back-link:active,.site-footer .footer-access:active,.login-page .submit-button:not(:disabled):active{transform:scale(.97)}
 @media(max-width:600px){
   /* Compensa el espacio transparente del archivo del logo. */
-  .site-header .menu-brand{margin-left:-10px}
+  .site-header .menu-brand,.login-page .login-top .menu-brand{margin-left:-10px}
   .site-header .staff-link,.login-page .login-top .back-link{padding:0 10px;font-size:12px}
   body:has(.menu-section) .site-footer{padding:28px 20px 32px}
   .site-footer-inner{min-height:0;align-items:center;flex-direction:column;gap:20px}
@@ -116,7 +116,6 @@ body:has(.menu-section) .site-footer-brand p{margin:0;padding-left:22px;border-l
   .site-footer .footer-access{width:auto;max-width:100%;justify-content:center;padding:0 16px}
 }
 @media(max-width:360px){
-  .login-page .login-top .menu-brand img{width:112px}
   .login-page .login-top .back-link{gap:6px;white-space:nowrap}
   body:has(.menu-section) .site-footer-brand .menu-brand img{width:120px}
 }
@@ -159,10 +158,10 @@ body:has(.menu-section) .site-footer-brand p{margin:0;padding-left:22px;border-l
 
 /* From Uiverse.io by CristianMontoya98 - https://uiverse.io/CristianMontoya98/nasty-fish-9
    MIT License, Copyright (c) CristianMontoya98 (Cristian Montoya) */
-.login-page .login-sweep-button{position:relative;isolation:isolate;overflow:hidden;background:#155d89;color:#fff}
+.login-page .login-sweep-button{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(110deg,#124765,#1b6e9d);color:#fff;font-weight:700}
 .login-page .login-sweep-button::after{content:"";position:absolute;z-index:-1;inset:0 -20%;background:#123f60;transform:skewX(-45deg) scale(0,1);transition:transform .5s}
 @media(hover:hover){
-  .login-page .login-sweep-button:not(:disabled):hover{background:#155d89;color:#fff}
+  .login-page .login-sweep-button:not(:disabled):hover{background:linear-gradient(110deg,#124765,#1b6e9d);color:#fff}
   .login-page .login-sweep-button:not(:disabled):hover::after{transform:skewX(-45deg) scale(1,1)}
 }
 @media(prefers-reduced-motion:reduce){.login-page .login-sweep-button::after{transition:none}}
@@ -182,6 +181,58 @@ body:has(.menu-section) .site-footer-brand p{margin:0;padding-left:22px;border-l
 
 .menu-section .price-dozen{display:block;margin-top:3px}
 
+/* Carta pública: azules profundos y superficies claras para priorizar los productos. */
+body:has(.menu-section){background:#f8fbfd;color:#16374e}
+body:has(.menu-section) ::selection{background:#b8deee;color:#10364e}
+body:has(.menu-section) .site-header{background:linear-gradient(110deg,#0d3049 0%,#174d70 100%)}
+.site-header .header-inner,.login-page .login-top{height:84px}
+.login-page .login-top{background:linear-gradient(110deg,#0d3049 0%,#174d70 100%);border:0}
+.site-header .staff-link{border-color:rgba(255,255,255,.3);background:rgba(255,255,255,.04)}
+.menu-section{padding-top:32px}
+.menu-section .menu-heading{min-height:340px;overflow:hidden;background:linear-gradient(125deg,#0e354e 0%,#1a5879 100%);border-radius:16px;box-shadow:0 14px 32px rgba(21,57,80,.12)}
+.menu-section .menu-heading-copy{position:relative;z-index:1;padding:54px clamp(32px,4vw,64px)}
+.menu-section .menu-heading h1{max-width:520px;color:#fff;font-size:clamp(36px,4.2vw,54px);line-height:1.08;letter-spacing:-.035em;text-wrap:balance}
+.menu-section .menu-heading p{max-width:350px;margin-top:20px;color:#d9ebf4;line-height:1.65}
+.menu-section .menu-heading-photo{flex-basis:49%;min-height:340px}
+.menu-section .menu-heading-photo::after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,rgba(16,57,80,.2),transparent 28%)}
+.menu-section .category-nav{gap:9px;margin-top:36px}
+.menu-section .category-nav button{border:1px solid transparent;background:#eaf3f7;color:#284e65;border-radius:10px;transition:background-color .2s,border-color .2s,color .2s}
+.menu-section .category-nav button[aria-pressed="true"]{border-color:#174f70;background:linear-gradient(120deg,#12425f,#1c6085);color:#fff;box-shadow:none}
+.menu-section .category-nav button:not([aria-pressed="true"]):hover{border-color:#a9ccdd;background:#eaf5fa}
+.menu-section .category{padding-top:34px}
+.menu-section .category-title{margin-bottom:18px}
+.menu-section .category-title h2{font-size:clamp(24px,2.4vw,30px);letter-spacing:-.025em}
+.menu-section .category-title::after{display:none}
+.menu-section .items-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:14px}
+.menu-section .menu-item{flex-direction:row-reverse;justify-content:space-between;align-items:flex-start;gap:16px;min-height:122px;padding:16px;border:1px solid #dce9ef;border-radius:14px;background:#fff}
+.menu-section .item-photo{width:88px;height:88px;background:#eef5f8;border-radius:10px}
+.menu-section .item-photo[hidden]{display:none}
+.menu-section .item-copy h3{font-weight:700;color:#173b53}
+.menu-section .item-copy>p{margin:5px 0 0;color:#48677a}
+.menu-section .price{margin-top:12px;color:#153c56;font-weight:700}
+.menu-divider{color:#d7e7ee}
+.menu-section .contact{background:linear-gradient(120deg,#e6f3f8 0%,#f1f8fb 100%);border-radius:16px}
+.menu-section .contact-map{box-shadow:0 8px 20px rgba(18,57,80,.1)}
+body:has(.menu-section) .site-footer{background:linear-gradient(110deg,#0d3049 0%,#174d70 100%)}
+@media(max-width:600px){
+  .site-header .header-inner,.login-page .login-top{height:76px}
+  .menu-section{padding-top:20px}
+  .menu-section .menu-heading{min-height:0}
+  .menu-section .menu-heading-copy{padding:32px 24px 34px}
+  .menu-section .menu-heading h1{font-size:clamp(32px,8vw,40px)}
+  .menu-section .menu-heading p{margin-top:14px;font-size:14px}
+  .menu-section .menu-heading-photo{min-height:200px}
+  .menu-section .menu-heading-photo::after{background:linear-gradient(180deg,rgba(16,57,80,.12),transparent 28%)}
+  .menu-section .category-nav{margin:0}
+  .category-scroll-hint{background:linear-gradient(90deg,transparent,#f8fbfd 65%)}
+  .menu-section .category{padding-top:24px}
+  .menu-section .items-grid{grid-template-columns:minmax(0,1fr);gap:10px}
+  .menu-section .menu-item{gap:14px;min-height:112px;padding:14px}
+  .menu-section .item-photo{width:82px;height:82px}
+  .menu-section .contact{padding:26px}
+}
+@media(prefers-reduced-motion:reduce){.menu-section .category-nav button{transition:none}}
+
 
 .loading-screen{min-height:100dvh;display:grid;place-items:center;padding:24px;background:#f2f8fb;color:#173b53}
 .loading-content{display:flex;flex-direction:column;align-items:center;text-align:center;max-width:100%}
@@ -198,3 +249,17 @@ body:has(.menu-section) .site-footer-brand p{margin:0;padding-left:22px;border-l
 .loading-screen-dark .loading-content p{color:#b0c0cb}
 @keyframes loading-travel{from{transform:translateX(0)}to{transform:translateX(138%)}}
 @media(prefers-reduced-motion:reduce){.loading-progress span{animation:none;width:100%;opacity:.65}}
+
+/* Keep offscreen product rendering out of the scroll's critical path. */
+.menu-section .menu-item{content-visibility:auto;contain-intrinsic-size:auto 122px}
+.menu-section .contact-map-load{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;width:100%;height:100%;min-height:240px;padding:24px;border:0;background:#e6f1f7;color:#153c56;font:inherit;cursor:pointer}
+.menu-section .contact-map-load span:first-of-type{font-weight:700}
+.menu-section .contact-map-load span:last-of-type{font-size:13px}
+.menu-section .contact-map-load:focus-visible{outline:3px solid #155d89;outline-offset:-5px}
+@media(max-width:600px){.menu-section .menu-item{contain-intrinsic-size:auto 112px}}
+
+.menu-category-loading{display:flex;align-items:center;justify-content:center;gap:12px;min-height:140px;padding:24px;color:#48677a;font-size:14px;animation:menu-loading-reveal .15s ease-out .15s both}
+.menu-category-spinner{width:24px;height:24px;flex:none;border:2px solid #d7e7ee;border-top-color:#155d89;border-radius:50%;animation:menu-loading-spin .75s linear infinite}
+@keyframes menu-loading-spin{to{transform:rotate(360deg)}}
+@keyframes menu-loading-reveal{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.menu-category-loading,.menu-category-spinner{animation:none}}

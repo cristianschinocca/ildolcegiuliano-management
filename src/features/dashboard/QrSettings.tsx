@@ -13,18 +13,25 @@ const qrIcons = {
   menu: qrIcon('<path d="M8 3v2M12 3v2"/><path d="M4 8h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z" fill="white" stroke="none"/><path d="M17 9h2a3 3 0 0 1 0 6h-2M3 21h16"/>'),
   wifi: qrIcon('<path d="M2 8.82a15 15 0 0 1 20 0M5 12.859a10 10 0 0 1 14 0M8.5 16.429a5 5 0 0 1 7 0" stroke-width="3"/><circle cx="12" cy="20" r="1.7" fill="white" stroke="none"/>'),
 }
-const StyledQr = memo(function StyledQr({ id, value, icon, label, compact = false }: { id: string; value: string; icon: string; label: string; compact?: boolean }) {
+const StyledQr = memo(function StyledQr({ id, value, icon, label }: { id: string; value: string; icon: string; label: string }) {
   const { modules } = create(value, { errorCorrectionLevel: 'H' })
   const size = modules.size
   const margin = 4
-  const logoSize = Math.max(compact ? 5 : 7, Math.floor(size * (compact ? .13 : .17)) | 1)
+  // Tamaño visual constante aunque cada QR tenga distinta cantidad de módulos.
+  const logoSize = (size + margin * 2) * 32 / 208
   const logoStart = (size - logoSize) / 2
+  const logoBorder = (size + margin * 2) * 1 / 208
+  const clearanceRadius = logoSize / 4 + logoBorder
+  const clearanceCore = logoSize / 4
   const eyes = [[0, 0], [size - 7, 0], [0, size - 7]]
   const cells = []
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       if (!modules.get(y, x) || eyes.some(([ex, ey]) => x >= ex && x < ex + 7 && y >= ey && y < ey + 7)) continue
-      if (x >= logoStart && x < logoStart + logoSize && y >= logoStart && y < logoStart + logoSize) continue
+      // Distancia del módulo completo al rectángulo redondeado central.
+      const dx = Math.max(Math.abs(x + .5 - size / 2) - .5 - clearanceCore, 0)
+      const dy = Math.max(Math.abs(y + .5 - size / 2) - .5 - clearanceCore, 0)
+      if (dx * dx + dy * dy <= clearanceRadius * clearanceRadius) continue
       cells.push(<rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} rx={.22}/>)
     }
   }
@@ -34,8 +41,7 @@ const StyledQr = memo(function StyledQr({ id, value, icon, label, compact = fals
       <g transform={`translate(${margin} ${margin})`} fill="#102b3b">
         {cells}
         {eyes.map(([x, y]) => <g key={`${x}-${y}`}><rect x={x} y={y} width={7} height={7} rx={1.5}/><rect x={x + 1} y={y + 1} width={5} height={5} rx={.9} fill="white"/><rect x={x + 2} y={y + 2} width={3} height={3} rx={.6}/></g>)}
-        <rect x={logoStart - .25} y={logoStart - .25} width={logoSize + .5} height={logoSize + .5} rx={1} fill="white"/>
-        <image href={icon} x={logoStart + .35} y={logoStart + .35} width={logoSize - .7} height={logoSize - .7}/>
+        <image href={icon} x={logoStart} y={logoStart} width={logoSize} height={logoSize}/>
       </g>
     </svg>
   </svg>
@@ -106,7 +112,7 @@ export default function QrSettings() {
         <select id="wifi-security" value={values.security} disabled={saving} onChange={e => change({ security: e.target.value as Values['security'] })}><option value="WPA">WPA/WPA2/WPA3</option><option value="WEP">WEP</option><option value="nopass">Red abierta</option></select>
         {values.security !== 'nopass' && <><label htmlFor="wifi-password">Contraseña de la red</label><input id="wifi-password" type="password" value={values.password} maxLength={63} disabled={saving} onChange={e => change({ password: e.target.value })} autoComplete="off"/></>}
         <div className="qr-generate"><button type="button" className="admin-primary" disabled={!wifiValue} onClick={() => setGeneratedWifi(wifiValue)}><QrCode size={16} aria-hidden="true"/> Generar QR</button><p>Guardá la configuración para conservar los datos de la red.</p></div>
-        {generatedWifi ? <div className="qr-preview"><StyledQr compact id="wifi-qr" value={generatedWifi} icon={qrIcons.wifi} label="QR de Wi-Fi"/><div className="qr-preview-copy"><strong>Listo para compartir</strong><p>El código contiene la contraseña de la red.</p><button className="admin-secondary" onClick={() => downloadQr('wifi-qr', 'qr-wifi.svg')}><Download size={16} aria-hidden="true"/> Descargar QR</button></div></div> : <div className="qr-placeholder">Generá el QR para poder descargarlo.</div>}
+        {generatedWifi ? <div className="qr-preview"><StyledQr id="wifi-qr" value={generatedWifi} icon={qrIcons.wifi} label="QR de Wi-Fi"/><div className="qr-preview-copy"><strong>Listo para compartir</strong><p>El código contiene la contraseña de la red.</p><button className="admin-secondary" onClick={() => downloadQr('wifi-qr', 'qr-wifi.svg')}><Download size={16} aria-hidden="true"/> Descargar QR</button></div></div> : <div className="qr-placeholder">Generá el QR para poder descargarlo.</div>}
       </section>
     </div>}</>}
   </>

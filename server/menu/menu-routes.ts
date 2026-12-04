@@ -59,7 +59,7 @@ publicMenu.get('/photos/:id', async (req, res) => {
 })
 publicMenu.get('/categories', async (_req, res) => {
   const categories = await cachedMenu('categories', async () => (await pool.query(`SELECT ${categoryColumns} FROM menu_categories ORDER BY position`)).rows)
-  res.set('Cache-Control', 'public, no-cache')
+  res.set('Cache-Control', 'public, max-age=30, must-revalidate')
   res.json(categories)
 })
 publicMenu.get('/categories/:id/products', async (req, res) => {
@@ -70,7 +70,7 @@ publicMenu.get('/categories/:id/products', async (req, res) => {
     return exists.rowCount ? (await pool.query(`SELECT ${productColumns} FROM menu_products WHERE category_id = $1 AND visible ORDER BY position`, [id.data])).rows : null
   })
   if (!products) return res.status(404).json({ error: 'Categoría no encontrada.' })
-  res.set('Cache-Control', 'public, no-cache')
+  res.set('Cache-Control', 'public, max-age=30, must-revalidate')
   return res.json(products)
 })
 
