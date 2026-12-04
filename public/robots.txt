@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /dashboard
+Disallow: /login
+Disallow: /recuperar
+Disallow: /restablecer
+Disallow: /api/
+
+Sitemap: https://ildolcegiuliano.com/sitemap.xml
