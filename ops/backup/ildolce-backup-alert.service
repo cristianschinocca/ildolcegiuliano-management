@@ -1,0 +1,12 @@
+[Unit]
+Description=Aviso de fallo del backup de Il Dolce Giuliano
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=1h
+StartLimitBurst=4
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/sbin/ildolce-backup-alert
+Restart=on-failure
+RestartSec=5min

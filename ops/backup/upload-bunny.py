@@ -13,10 +13,10 @@ if not re.fullmatch(r'[a-z0-9-]{4,128}', zone) or not password or '\n' in passwo
     raise ValueError('Configuración de Bunny inválida')
 
 directory = Path('/var/backups/ildolcegiuliano/postgres')
-pattern = re.compile(r'^postgres-\d{8}T\d{6}Z\.dump$')
+pattern = re.compile(r'^postgres-\d{8}T\d{6}Z\.dump\.age$')
 files = sorted(p for p in directory.iterdir() if p.is_file() and pattern.fullmatch(p.name))
 if not files:
-    raise RuntimeError('No hay una copia local para subir')
+    raise RuntimeError('No hay una copia cifrada local para subir')
 backup = files[-1]
 prefix = f'/{quote(zone)}/postgres/systemd/'
 path = prefix + quote(backup.name)

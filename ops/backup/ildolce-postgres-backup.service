@@ -2,7 +2,8 @@
 Description=Backup lógico de PostgreSQL de Il Dolce Giuliano
 Requires=docker.service
 After=docker.service
-StartLimitIntervalSec=1d
+OnFailure=ildolce-backup-alert.service
+StartLimitIntervalSec=1h
 StartLimitBurst=3
 
 [Service]
