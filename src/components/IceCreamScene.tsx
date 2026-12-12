@@ -27,14 +27,23 @@ export default function IceCreamScene() {
           .from('.hero-chocolate-scoop', { y: 28, rotation: -4, scale: .92, opacity: 0, duration: .9 }, '-=.8')
           .from('.hero-scoop', { y: 28, rotation: 5, scale: .91, opacity: 0, duration: .9 }, '-=.7')
         const scroll = gsap.to('.ice-scene-art', {
-          y: () => element.clientHeight * .8,
+          y: () => element.clientHeight * (window.matchMedia('(max-width: 600px)').matches ? 1.15 : .8),
           rotation: -8,
           scale: .9,
           transformOrigin: '50% 55%',
           ease: 'none',
-          scrollTrigger: { trigger: element.closest('.menu-heading'), start: 'top 80px', end: '+=500', scrub: true, invalidateOnRefresh: true },
+          scrollTrigger: {
+            trigger: element.closest('.menu-heading'),
+            start: () => window.matchMedia('(max-width: 600px)').matches ? 'top top' : 'top 80px',
+            end: () => window.matchMedia('(max-width: 600px)').matches ? '+=600' : '+=500',
+            scrub: true,
+            invalidateOnRefresh: true,
+          },
         })
-        const float = gsap.to('.ice-scene-float', { y: -7, rotation: 1, duration: 3.5, repeat: -1, yoyo: true, ease: 'sine.inOut' })
+        const float = gsap.fromTo('.ice-scene-float',
+          { x: -5, y: 0, rotation: -2.5 },
+          { x: 5, y: -16, rotation: 2.5, duration: 3, repeat: -1, yoyo: true, ease: 'sine.inOut' },
+        )
         const visibility = () => {
           const bounds = element.getBoundingClientRect()
           const visible = !document.hidden && bounds.bottom > 0 && bounds.top < window.innerHeight
@@ -51,5 +60,5 @@ export default function IceCreamScene() {
     return () => { disposed = true; cleanup() }
   }, [loaded, failed])
   if (failed) return null
-  return <div className={`ice-scene${loaded === layers.length ? ' ice-scene-ready' : ''}`} ref={root} aria-hidden="true"><div className="ice-scene-words"><span>Café</span><span>Helados</span><span>Cócteles</span></div><div className="ice-scene-art"><div className="ice-scene-float">{layers.map(([src, className]) => <img key={src} className={className} src={src} alt="" decoding="async" onLoad={() => setLoaded(value => value + 1)} onError={() => setFailed(true)} />)}</div></div></div>
+  return <div className={`ice-scene${loaded === layers.length ? ' ice-scene-ready' : ''}`} ref={root} aria-hidden="true"><div className="ice-scene-words"><span>Café</span><span>Helados</span><span>Cócteles</span></div><div className="ice-scene-art"><div className="ice-scene-float"><div className="ice-scene-scale">{layers.map(([src, className]) => <img key={src} className={className} src={src} alt="" decoding="async" onLoad={() => setLoaded(value => value + 1)} onError={() => setFailed(true)} />)}</div></div></div></div>
 }
