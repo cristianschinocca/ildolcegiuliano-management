@@ -27,10 +27,10 @@ export default function IceCreamScene() {
           .from('.hero-chocolate-scoop', { y: 28, rotation: -4, scale: .92, opacity: 0, duration: .9 }, '-=.8')
           .from('.hero-scoop', { y: 28, rotation: 5, scale: .91, opacity: 0, duration: .9 }, '-=.7')
         const scroll = gsap.to('.ice-scene-art', {
-          y: () => element.clientHeight * (window.matchMedia('(max-width: 600px)').matches ? 1.15 : .8),
-          rotation: -8,
-          scale: .9,
-          transformOrigin: '50% 55%',
+          y: () => element.clientHeight * (window.matchMedia('(max-width: 600px)').matches ? .38 : .45),
+          rotation: -4,
+          scale: .97,
+          transformOrigin: '50% 70%',
           ease: 'none',
           scrollTrigger: {
             trigger: element.closest('.menu-heading'),
@@ -41,18 +41,19 @@ export default function IceCreamScene() {
           },
         })
         const float = gsap.fromTo('.ice-scene-float',
-          { x: -5, y: 0, rotation: -2.5 },
-          { x: 5, y: -16, rotation: 2.5, duration: 3, repeat: -1, yoyo: true, ease: 'sine.inOut' },
+          { x: -4, y: 0, rotation: -1.5 },
+          { x: 4, y: -12, rotation: 1.5, duration: 4, repeat: -1, yoyo: true, ease: 'sine.inOut' },
         )
         const visibility = () => {
           const bounds = element.getBoundingClientRect()
           const visible = !document.hidden && bounds.bottom > 0 && bounds.top < window.innerHeight
+          element.classList.toggle('ice-scene-visible', visible)
           if (visible) { entrance.resume(); float.resume() } else { entrance.pause(); float.pause() }
         }
         const observer = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(visibility)
         observer?.observe(element); document.addEventListener('visibilitychange', visibility)
         visibility()
-        cleanup = () => { observer?.disconnect(); document.removeEventListener('visibilitychange', visibility); scroll.kill() }
+        cleanup = () => { observer?.disconnect(); document.removeEventListener('visibilitychange', visibility); element.classList.remove('ice-scene-visible'); scroll.kill() }
       }, element)
       const dispose = cleanup
       cleanup = () => { dispose(); context.revert() }

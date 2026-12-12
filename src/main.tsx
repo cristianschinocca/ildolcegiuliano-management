@@ -62,10 +62,10 @@ function MenuFooter() {
   return <footer className="site-footer">
     <svg className="footer-wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 31C240 0 430 69 720 39S1200 0 1440 30V80H0Z"/><path d="M0 45C240 13 430 81 720 52S1200 12 1440 44V80H0Z"/></svg>
     <div className="site-footer-inner">
-      <div className="site-footer-brand"><MenuBrand/><p>Una pausa para disfrutar.</p></div>
+      <div className="site-footer-brand"><MenuBrand/><p>¿Antojo? Hacé tu pedido.</p></div>
       <nav className="footer-nav" aria-label="Redes sociales"><a href="https://www.instagram.com/ildolcegiuliano/" target="_blank" rel="noopener noreferrer" aria-label="Instagram de Il Dolce Giuliano"><img src={instagramIcon} alt="" width="21" height="21"/></a><a href="https://wa.me/5491168145011" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp de Il Dolce Giuliano"><img src={whatsappIcon} alt="" width="21" height="21"/></a></nav>
       <a className="footer-access directions-border-button" href="/login"><span className="directions-border-content"><UserRound size={17} aria-hidden="true"/><span>Acceso para el personal</span></span><ArrowRight className="footer-access-arrow" size={16} aria-hidden="true"/><span className="directions-border-shine" aria-hidden="true"/><span className="directions-border-edge directions-border-top-left" aria-hidden="true"/><span className="directions-border-edge directions-border-top-right" aria-hidden="true"/><span className="directions-border-edge directions-border-bottom-left" aria-hidden="true"/><span className="directions-border-edge directions-border-bottom-right" aria-hidden="true"/></a>
-      <div className="footer-bottom"><span>© {new Date().getFullYear()} Il Dolce Giuliano</span><span>Tapiales, Buenos Aires</span></div>
+      <div className="footer-bottom"><span>© {new Date().getFullYear()} Il Dolce Giuliano</span><span>Sistema diseñado por <a href="https://www.instagram.com/cristian.schx/" target="_blank" rel="noopener noreferrer">cristian.schx</a></span></div>
     </div>
   </footer>
 }
