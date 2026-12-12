@@ -1,5 +1,5 @@
 @font-face{font-family:'Archivo Black';src:url('../assets/fonts/archivo-black-latin.woff2') format('woff2');font-style:normal;font-weight:400;font-display:swap}
-.ice-scene{visibility:hidden;position:absolute;inset:0;overflow:hidden;pointer-events:none;background:#2046d2}
+.ice-scene{visibility:hidden;position:absolute;inset:0;overflow:hidden;pointer-events:none;background:transparent}
 .ice-scene-ready{visibility:visible}
 .ice-scene-art,.ice-scene-float,.ice-scene-scale{position:absolute;inset:0}
 .ice-scene-visible .ice-scene-art,.ice-scene-visible .ice-scene-float{will-change:transform}
@@ -13,6 +13,6 @@
 .ice-scene .hero-chocolate-scoop{width:50%;height:36%;left:25%;top:30%;z-index:4}
 .ice-scene .hero-scoop{width:48%;height:34%;left:26%;top:12%;z-index:5}
 @media(min-width:601px) and (max-width:1100px){.ice-scene-scale{transform:scale(.85);transform-origin:50% 65%}}
-@media(max-width:600px){.ice-scene{background:transparent}.ice-scene-words{top:24px;font-size:clamp(44px,16vw,76px)}.ice-scene-float{inset:auto 10% 4px;height:min(80%,112vw)}}
+@media(max-width:600px){.ice-scene-words{top:24px;font-size:clamp(44px,16vw,76px)}.ice-scene-float{inset:auto 10% 4px;height:min(80%,112vw)}}
 @media(max-width:400px) and (max-height:700px){.ice-scene-words{top:42px;gap:.08em}.ice-scene-float{left:6%;right:6%;height:min(86%,122vw)}}
 @media(prefers-reduced-motion:reduce){.ice-scene img{animation:none!important}}

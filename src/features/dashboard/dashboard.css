@@ -348,6 +348,8 @@ body:has(.admin-shell) .account-menu[data-state="open"]{animation:dashboard-menu
 @media(prefers-reduced-motion:reduce){.theme-scene,.theme-sun-moon,.theme-moon-dot,.theme-stars{transition:none}.theme-cloud,.theme-star{animation:none}}
 
 .qr-panel .qr-preview{margin-top:auto;padding-top:24px}
+.qr-download-actions{display:flex;flex-wrap:wrap;gap:8px}
+@container (max-width: 500px){.qr-download-actions{justify-content:center}.qr-download-actions button{width:100%}}
 .qr-panel .qr-generate{margin-bottom:24px}
 
 .product-visibility{position:relative;z-index:1;display:flex;align-items:center;gap:8px;width:max-content;max-width:100%;margin-top:8px;pointer-events:auto;color:#526d7d;font-size:12px;font-weight:600}
